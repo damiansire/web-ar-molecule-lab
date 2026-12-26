@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Layout, tileUnder, inRect } from './layout';
+import { Layout, tileUnder, inRect, type Rect } from './layout';
 import { ELEMENT_ORDER } from './chemistry';
 
 describe('Layout', () => {
@@ -61,6 +61,107 @@ describe('Layout', () => {
     const cells = layout.shelf(['A', 'B']);
     expect(cells).toHaveLength(2);
     expect(layout.cauldron()).toBe(cauldronBefore); // misma referencia: no se invalidó
+  });
+});
+
+/** Phones upright and on their side, tablets, laptops and an ultrawide, in CSS pixels. */
+const SCREENS = [
+  [360, 780], [412, 839], [839, 412], [768, 1024], [1024, 768], [1663, 875], [3396, 1355],
+  // The same phones with the bars of the browser, and other sizes a window can have.
+  [320, 568], [360, 560], [360, 640], [412, 720], [568, 320], [720, 330], [915, 412],
+  [500, 500], [600, 960], [900, 900], [1280, 720], [1366, 650], [1663, 400], [1920, 1080],
+] as const;
+const DISCOVERED = Array.from({ length: 23 }, (_, i) => `M${i}`);
+
+type Named = Rect & { name: string };
+
+function screen(width: number, height: number, dpr = 1): Layout {
+  const layout = new Layout(dpr);
+  layout.resize(width * dpr, height * dpr);
+  return layout;
+}
+
+/** What can be grabbed or pressed on the canvas. */
+function targets(layout: Layout): Named[] {
+  return [
+    ...layout.tiles().map((tile) => ({ name: tile.symbol, x: tile.x, y: tile.y, w: tile.size, h: tile.size })),
+    { name: 'mix', ...layout.mixButton() },
+    { name: 'empty', ...layout.clearButton() },
+    ...layout.shelf(DISCOVERED).map((cell) => ({ name: cell.formula, ...cell })),
+  ];
+}
+
+const covers = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+function coveredPairs(rects: Named[]): string[] {
+  return rects.flatMap((a, i) =>
+    rects.slice(i + 1).filter((b) => covers(a, b)).map((b) => `${a.name} and ${b.name}`));
+}
+
+function overCauldron(layout: Layout, rects: Named[]): string[] {
+  const { cx, cy, r } = layout.cauldron();
+  return rects.filter((rect) => {
+    const dx = Math.max(rect.x - cx, 0, cx - rect.x - rect.w);
+    const dy = Math.max(rect.y - cy, 0, cy - rect.y - rect.h);
+    return Math.hypot(dx, dy) < r;
+  }).map((rect) => rect.name);
+}
+
+describe.each(SCREENS)('Layout at %i×%i', (width, height) => {
+  it('no atom, button or product covers another one or the cauldron, or leaves the screen', () => {
+    const layout = screen(width, height);
+    const rects = targets(layout);
+    expect(coveredPairs(rects)).toEqual([]);
+    expect(overCauldron(layout, rects)).toEqual([]);
+    const outside = rects.filter((r) => r.x < 0 || r.y < 0 || r.x + r.w > width || r.y + r.h > height);
+    expect(outside.map((r) => r.name)).toEqual([]);
+  });
+
+  it('the hint, the language selector, the shelf label and the card have their own room', () => {
+    const layout = screen(width, height);
+    const rects = [
+      ...targets(layout),
+      { name: 'hint', ...layout.hint() },
+      { name: 'selector', ...layout.languageBar() },
+      { name: 'shelf label', ...layout.shelfLabel() },
+      { name: 'card', ...layout.infoCard() },
+    ];
+    expect(coveredPairs(rects)).toEqual([]);
+    expect(overCauldron(layout, rects)).toEqual([]);
+  });
+
+  it('a floating molecule shares its room with nothing but the card, and then it says so', () => {
+    const layout = screen(width, height);
+    for (const slot of layout.floatingSlots()) expect(slot.underCard).toBe(covers(slot, layout.infoCard()));
+    const rooms = layout.floatingSlots().map((slot, i) => ({ name: `room ${i}`, ...slot }));
+    expect(coveredPairs(rooms)).toEqual([]);
+    expect(overCauldron(layout, rooms)).toEqual([]);
+    const fixed = [...targets(layout), { name: 'shelf label', ...layout.shelfLabel() }];
+    expect(rooms.filter((room) => fixed.some((rect) => covers(room, rect)))).toEqual([]);
+  });
+
+  it('is the same on a dense screen, only with more pixels', () => {
+    const [one, two] = [screen(width, height), screen(width, height, 2)];
+    const doubled = targets(one).map(({ name, x, y, w, h }) => ({ name, x: x * 2, y: y * 2, w: w * 2, h: h * 2 }));
+    targets(two).forEach((rect, i) => {
+      expect(rect.x).toBeCloseTo(doubled[i].x);
+      expect(rect.y).toBeCloseTo(doubled[i].y);
+      expect(rect.w).toBeCloseTo(doubled[i].w);
+    });
+  });
+});
+
+describe('Layout on a phone', () => {
+  it.each([[360, 780], [412, 839], [839, 412]])('atoms are big enough for a fingertip at %i×%i', (width, height) => {
+    for (const { size } of screen(width, height).tiles()) expect(size).toBeGreaterThanOrEqual(54);
+  });
+
+  it('turning it in the middle of a game gives the same as starting it that way', () => {
+    const turned = screen(412, 839);
+    turned.shelf(DISCOVERED);
+    turned.resize(839, 412);
+    expect(targets(turned)).toEqual(targets(screen(839, 412)));
   });
 });
 

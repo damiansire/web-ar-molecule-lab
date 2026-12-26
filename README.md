@@ -97,6 +97,8 @@ which never touches `getUserMedia`.
   and Portuguese, resolved as a pure, unit-tested module (no DOM).
 - **Pure, tested domain** (`src/chemistry.ts`): elements, molecules, recipes and the
   cauldron resolver (`brew`) live without the DOM and are covered by unit tests.
+- **One layout for what is seen and what is touched** (`src/layout.ts`): every atom, button, text
+  and card has its own room at any screen size, and hands and clicks use those same rectangles.
 - A strict **Content-Security-Policy** injected at build time scopes network access to
   only the CDNs strictly required by the model.
 
@@ -105,7 +107,7 @@ which never touches `getUserMedia`.
 ```bash
 npm install
 npm run dev       # dev server at /web-ar-molecule-lab/
-npm test          # unit tests (chemistry, inventory, voice, hands, i18n)
+npm test          # unit tests (chemistry, inventory, voice, hands, i18n, screen layout)
 npm run build     # production build → dist/
 ```
 

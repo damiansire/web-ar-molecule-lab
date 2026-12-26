@@ -101,12 +101,12 @@ body {
   margin: 0 auto;
 }
 
-/* Barra persistente arriba a la derecha (también durante el juego) */
+/* Barra persistente arriba a la derecha (también durante el juego). Its place and size come
+   from src/layout.ts, which keeps the atoms out of it. */
 .langbar {
   position: fixed;
-  top: 0.85rem;
-  right: 0.85rem;
   z-index: 9;
+  container-type: inline-size;
   display: flex;
   gap: 0.25rem;
   padding: 0.28rem;
@@ -139,8 +139,17 @@ body {
 }
 
 .langbar .lang {
-  padding: 0.32rem 0.5rem;
+  flex: 1;
+  justify-content: center;
+  padding: 0;
   font-size: 0.8rem;
+}
+
+/* On a phone the letters are enough to choose, and leave room for the hint. */
+@container (max-width: 200px) {
+  .langbar .flag {
+    display: none;
+  }
 }
 
 .lang:hover {
@@ -243,27 +252,33 @@ button#start:disabled {
   color: #94a3b8;
 }
 
-/* Panel de info (modo Explore) */
+/* Panel de info (modo Explore). #info is the room that src/layout.ts leaves for it, which
+   can be short on a phone, and the card inside shows what fits there. */
 #info {
   position: fixed;
-  right: 1.25rem;
-  top: 50%;
-  transform: translateY(-50%);
   z-index: 8;
-  width: min(22rem, 84vw);
+  container-type: size;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.info-card {
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
   padding: 1.25rem 1.4rem;
   border-radius: 1rem;
   background: rgba(15, 23, 42, 0.82);
   border: 1px solid rgba(148, 163, 184, 0.22);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
-  transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
 #info.hidden {
   opacity: 0;
-  transform: translateY(calc(-50% + 12px));
-  pointer-events: none;
+  transform: translateY(12px);
 }
 
 .info-head {
@@ -307,6 +322,53 @@ button#start:disabled {
   gap: 0.25rem;
   font-size: 0.82rem;
   color: #cbd5e1;
+}
+
+@container (max-height: 320px) {
+  .info-card {
+    padding: 0.6rem 0.9rem;
+  }
+
+  .info-head {
+    padding-bottom: 0.25rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .info-formula {
+    font-size: 1.2rem;
+  }
+
+  .info-desc {
+    margin-bottom: 0.35rem;
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+
+  .info-recipe {
+    margin-bottom: 0;
+  }
+
+  .info-elements {
+    display: none;
+  }
+}
+
+@container (max-height: 140px) {
+  .info-desc {
+    display: none;
+  }
+}
+
+@container (max-height: 64px) {
+  .info-recipe {
+    display: none;
+  }
+}
+
+@container (max-height: 44px) {
+  .info-card {
+    display: none;
+  }
 }
 
 button#start {
