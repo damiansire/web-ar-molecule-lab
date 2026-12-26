@@ -7,6 +7,9 @@ import { ELEMENTS, type ChemElement, type Molecule } from './chemistry';
 
 const TWO_PI = Math.PI * 2;
 
+/** Of the ball of an atom in a molecule, relative to the radius of its element. */
+export const BALL_RADIUS = 0.62;
+
 // ---------------------------------------------------------------------------
 // Cache de sprites de esfera
 // ---------------------------------------------------------------------------
@@ -159,9 +162,15 @@ export function drawMolecule(
   // Átomos encima.
   for (const atom of molecule.atoms) {
     const el = ELEMENTS[atom.symbol];
-    drawSphere(ctx, cx + atom.x * scale, cy + atom.y * scale, el.radius * scale * 0.62, el);
+    drawSphere(ctx, cx + atom.x * scale, cy + atom.y * scale, el.radius * scale * BALL_RADIUS, el);
   }
   ctx.restore();
+}
+
+/** How far from its center a molecule can draw, whichever way it is turned, in units of its scale. */
+export function moleculeReach(molecule: Molecule): number {
+  return Math.max(...molecule.atoms.map(({ symbol, x, y, z = 0 }) =>
+    Math.hypot(x, y, z) + ELEMENTS[symbol].radius * BALL_RADIUS));
 }
 
 /** Aclara/oscurece un color hex por un factor [-1, 1]. */

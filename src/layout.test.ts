@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Layout, tileUnder, inRect, type Rect } from './layout';
 import { ELEMENT_ORDER } from './chemistry';
+import { SCREENS } from './test-screens';
 
 describe('Layout', () => {
   it('tiles(): una por elemento, en el orden del catálogo, dentro del ancho del canvas', () => {
@@ -64,13 +65,6 @@ describe('Layout', () => {
   });
 });
 
-/** Phones upright and on their side, tablets, laptops and an ultrawide, in CSS pixels. */
-const SCREENS = [
-  [360, 780], [412, 839], [839, 412], [768, 1024], [1024, 768], [1663, 875], [3396, 1355],
-  // The same phones with the bars of the browser, and other sizes a window can have.
-  [320, 568], [360, 560], [360, 640], [412, 720], [568, 320], [720, 330], [915, 412],
-  [500, 500], [600, 960], [900, 900], [1280, 720], [1366, 650], [1663, 400], [1920, 1080],
-] as const;
 const DISCOVERED = Array.from({ length: 23 }, (_, i) => `M${i}`);
 
 type Named = Rect & { name: string };
@@ -155,6 +149,18 @@ describe.each(SCREENS)('Layout at %i×%i', (width, height) => {
 describe('Layout on a phone', () => {
   it.each([[360, 780], [412, 839], [839, 412]])('atoms are big enough for a fingertip at %i×%i', (width, height) => {
     for (const { size } of screen(width, height).tiles()) expect(size).toBeGreaterThanOrEqual(54);
+  });
+
+  // Split in two, the window is almost square and there is no height for one thing under the other.
+  it.each([[360, 363], [363, 360], [412, 380]])('it can be played with the screen split in two (%i×%i)', (width, height) => {
+    const layout = screen(width, height);
+    for (const { size } of layout.tiles()) expect(size).toBeGreaterThanOrEqual(44);
+    expect(layout.cauldron().r).toBeGreaterThanOrEqual(40);
+    for (const { w, h } of [layout.mixButton(), layout.clearButton()]) {
+      expect(w).toBeGreaterThanOrEqual(80);
+      expect(h).toBeGreaterThanOrEqual(36);
+    }
+    for (const { w } of layout.shelf(DISCOVERED)) expect(w).toBeGreaterThanOrEqual(40);
   });
 
   it('turning it in the middle of a game gives the same as starting it that way', () => {
