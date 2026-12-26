@@ -17,6 +17,8 @@ import {
 } from './chemistry';
 import { HandTracker, resolveHandSlots, HAND_SLOTS, type Hand, type HandSlot } from './hands';
 import { ParticleSystem } from './particles';
+import { FloatingMolecules, floatingScale, floatingY } from './floating';
+import { fitText, type FittedText } from './fit-text';
 import { drawAtom, drawMolecule } from './structure';
 import { Scene3D } from './render3d';
 import { VoiceRecognizer, resolveLang, type ProductLexEntry, type VoiceCommand } from './voice';
@@ -38,7 +40,7 @@ const CLEAR_DWELL_MS = 800;  // botón "Vaciar" por dwell
 const SHELF_DWELL_MS = 750;  // sacar un producto del estante por dwell
 const COOLDOWN_MS = 1200;    // entre mezclas
 const MAX_COUNT = 6;
-const MAX_FLOATING = 10;
+const TOAST_MS = 1500;
 
 // Idioma de la UI y del reconocimiento de voz. Por defecto inglés; el jugador lo
 // cambia con el selector de banderas (visible siempre, también dentro del juego).
@@ -60,6 +62,7 @@ const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
 const loadBarEl = document.querySelector<HTMLDivElement>('#loadBar')!;
 const loadBarFillEl = loadBarEl.querySelector('div')!;
 const infoEl = document.querySelector<HTMLElement>('#info')!;
+const langbarEl = document.querySelector<HTMLDivElement>('#langbar')!;   // persistente in-game: bandera + código
 const startBtn = document.querySelector<HTMLButtonElement>('#start')!;
 const manualStartBtn = document.querySelector<HTMLButtonElement>('#manualStart')!;
 
@@ -73,6 +76,17 @@ const DPR = Math.min(window.devicePixelRatio || 1, 2);
 // se queda acá: depende de `ctx` (2D), es un detalle de render, no de geometría.
 const layout = new Layout(DPR);
 let liquidGradientCache: CanvasGradient | null = null;
+/** Text already fitted to its box; it only changes with the text or the screen. */
+const fittedTexts = new Map<string, FittedText>();
+const floating = new FloatingMolecules();
+
+/** Puts a DOM element in its region of the layout. */
+function place(el: HTMLElement, region: Rect) {
+  el.style.left = `${region.x / DPR}px`;
+  el.style.top = `${region.y / DPR}px`;
+  el.style.width = `${region.w / DPR}px`;
+  el.style.height = `${region.h / DPR}px`;
+}
 
 function resize() {
   canvas.width = window.innerWidth * DPR;
@@ -83,6 +97,10 @@ function resize() {
   // así los cx/cy/scale que ya calcula el layout 2D sirven sin conversión.
   scene3d.resize(canvas.width, canvas.height);
   layout.resize(canvas.width, canvas.height);
+  place(langbarEl, layout.languageBar());
+  place(infoEl, layout.infoCard());
+  floating.setSlots(layout.floatingSlots());
+  fittedTexts.clear();
   liquidGradientCache = null;
 }
 window.addEventListener('resize', resize);
@@ -114,7 +132,6 @@ startBtn.addEventListener('focus', preloadDetector, { once: true });
 // Selector de idioma (overlay): cambia el HUD y el locale del reconocedor de voz
 // ---------------------------------------------------------------------------
 const langsEl = document.querySelector<HTMLDivElement>('#langs');       // overlay: bandera + nombre
-const langbarEl = document.querySelector<HTMLDivElement>('#langbar');   // persistente in-game: bandera + código
 const titleEl = document.querySelector<HTMLHeadingElement>('#title');
 const leadEl = document.querySelector<HTMLParagraphElement>('.lead');
 const privacyEl = document.querySelector<HTMLParagraphElement>('.privacy');
@@ -183,6 +200,7 @@ function makeLangButton(l: Lang, full: boolean): HTMLButtonElement {
   b.type = 'button';
   b.className = 'lang' + (l === lang ? ' active' : '');
   b.setAttribute('aria-pressed', String(l === lang));
+  b.title = LANG_NAME[l];
   // Bandera SVG (markup propio, seguro) + nombre nativo o código.
   b.innerHTML = `<span class="flag">${LANG_FLAG_SVG[l]}</span><span class="lang-name">${full ? LANG_NAME[l] : LANG_LABEL[l]}</span>`;
   b.addEventListener('click', () => applyLang(l));
@@ -191,7 +209,7 @@ function makeLangButton(l: Lang, full: boolean): HTMLButtonElement {
 
 function renderLangButtons() {
   if (langsEl) langsEl.replaceChildren(...LANGS.map((l) => makeLangButton(l, true)));
-  if (langbarEl) langbarEl.replaceChildren(...LANGS.map((l) => makeLangButton(l, false)));
+  langbarEl.replaceChildren(...LANGS.map((l) => makeLangButton(l, false)));
 }
 
 // La pintada inicial del overlay (applyLang) se hace al final del módulo, una vez
@@ -251,13 +269,12 @@ let invListCache: string[] | null = null;
 function invList(): string[] { return (invListCache ??= inventory.list()); }
 function invalidateInventory() { invListCache = null; layout.invalidateShelf(); }
 
-// Moléculas levitando tras una mezcla exitosa. Posiciones en fracciones del canvas.
-interface Floating { molecule: Molecule; x: number; y: number; vx: number; vy: number; rot: number; rotVel: number; }
-const floating: Floating[] = [];
-
-// Texto efímero (nombre del producto / "No reacciona").
+// Texto efímero junto a una mano (lo que acaba de agarrar).
 interface Toast { text: string; color: string; x: number; y: number; age: number; }
 const toasts: Toast[] = [];
+
+/** What just happened in the cauldron. It takes the place of the text inside it for a moment. */
+let notice: { text: string; color: string; age: number } | null = null;
 
 // Inventario persistente de productos descubiertos (fórmulas).
 const inventory = createInventory();
@@ -382,8 +399,9 @@ function teardown() {
 window.addEventListener('pagehide', teardown);
 
 function resetGame() {
-  floating.length = 0;
+  floating.clear();
   toasts.length = 0;
+  notice = null;
   for (const k of Object.keys(contents)) delete contents[k];
   invalidateCauldron();
   cooldown = 0;
@@ -394,6 +412,11 @@ function resetGame() {
 // ---------------------------------------------------------------------------
 let lastTime = 0;
 
+/** Never negative: the time of a first frame can be from before `lastTime` was set. */
+function msSinceLastFrame(now: number): number {
+  return clamp(now - lastTime, 0, 100);
+}
+
 const SHOW_PERF = import.meta.env.DEV;
 let perfFps = 60;
 let perfFrameMs = 0;
@@ -403,7 +426,7 @@ let perfHzAccum = 0;
 
 function loop(now: number) {
   if (!running) return;
-  const dtMs = Math.min(now - lastTime, 100);
+  const dtMs = msSinceLastFrame(now);
   const dt = dtMs / 1000;
   lastTime = now;
   const time = now / 1000;
@@ -413,7 +436,7 @@ function loop(now: number) {
   syncHands(tracker.hands);
 
   updateInteraction(dtMs);
-  updateFloating(dt);
+  floating.update(dt, !infoEl.classList.contains('hidden'));
   updateToasts(dtMs);
   particles.update(dt);
   if (cooldown > 0) cooldown = Math.max(0, cooldown - dtMs);
@@ -681,7 +704,7 @@ function mezclar() {
   if (cooldown !== 0) return;
   const c = layout.cauldron();
   if (!cauldronHasContents()) {
-    pushToast(t(lang, 'emptyCauldron'), '#94a3b8', c.cx, c.cy);
+    showNotice(t(lang, 'emptyCauldron'), '#94a3b8');
     return;
   }
   cooldown = COOLDOWN_MS;
@@ -689,17 +712,17 @@ function mezclar() {
 
   if (!product) {
     particles.burst(c.cx, c.cy, '#64748b', 50, 320 * DPR);
-    pushToast(t(lang, 'noReaction'), '#94a3b8', c.cx, c.cy);
+    showNotice(t(lang, 'noReaction'), '#94a3b8');
     playChime(false);
     return; // conservamos el contenido para que puedas ajustar
   }
 
   particles.burst(c.cx, c.cy, product.color, 180, 660 * DPR);
   playChime(true);
-  spawnFloating(product, c.cx / canvas.width, (c.cy - c.r * 0.8) / canvas.height);
+  floating.add(product);
   const isNew = inventory.add(product.formula);
   if (isNew) invalidateInventory(); // el estante/lexicon cacheados cambiaron
-  pushToast(`${localizedName(product, lang)}${isNew ? ' ✦' : ''}`, product.color, c.cx, c.cy - c.r * 0.6);
+  showNotice(`${localizedName(product, lang)}${isNew ? ' ✦' : ''}`, product.color);
   clearContents();
   showInfo(product, isNew);
 }
@@ -709,7 +732,7 @@ function clearCauldron() {
   if (!cauldronHasContents()) return;
   const c = layout.cauldron();
   particles.burst(c.cx, c.cy, '#94a3b8', 24, 240 * DPR);
-  pushToast(t(lang, 'emptied'), '#94a3b8', c.cx, c.cy);
+  showNotice(t(lang, 'emptied'), '#94a3b8');
   clearContents();
   playChime(false);
 }
@@ -736,13 +759,17 @@ function depositByVoice(which: SlotName | 'any') {
   }
   if (!did) {
     const where = which === 'Left' ? t(lang, 'handLeft') : which === 'Right' ? t(lang, 'handRight') : t(lang, 'hands');
-    pushToast(`${t(lang, 'nothingInHand')} ${where}`, '#94a3b8', canvas.width / 2, canvas.height * 0.42);
+    showNotice(`${t(lang, 'nothingInHand')} ${where}`, '#94a3b8');
   }
 }
 
 function clearContents() {
   for (const k of Object.keys(contents)) delete contents[k];
   invalidateCauldron();
+}
+
+function showNotice(text: string, color: string) {
+  notice = { text, color, age: 0 };
 }
 
 function pushToast(text: string, color: string, px: number, py: number) {
@@ -777,7 +804,7 @@ function giveIngredient(id: IngredientId) {
       return;
     }
   }
-  pushToast(`${label} — ${t(lang, 'freeHand')}`, color, canvas.width / 2, canvas.height * 0.42);
+  showNotice(`${label} — ${t(lang, 'freeHand')}`, color);
 }
 
 function ingredientFeedback(st: HandState, color: string, label: string) {
@@ -797,34 +824,12 @@ function productLexicon(): ProductLexEntry[] {
 }
 
 // ---------------------------------------------------------------------------
-// Levitación
+// Textos efímeros
 // ---------------------------------------------------------------------------
-function spawnFloating(molecule: Molecule, fx: number, fy: number) {
-  floating.push({
-    molecule, x: fx, y: fy,
-    vx: (Math.random() - 0.5) * 0.04,
-    vy: -0.03 - Math.random() * 0.02,
-    rot: (Math.random() - 0.5) * 0.3,
-    rotVel: (Math.random() - 0.5) * 0.4,
-  });
-  if (floating.length > MAX_FLOATING) floating.shift();
-}
-
-function updateFloating(dt: number) {
-  for (const f of floating) {
-    f.x += f.vx * dt;
-    f.y += f.vy * dt;
-    f.rot += f.rotVel * dt;
-    if (f.x < 0.07) { f.x = 0.07; f.vx = Math.abs(f.vx); }
-    if (f.x > 0.93) { f.x = 0.93; f.vx = -Math.abs(f.vx); }
-    if (f.y < 0.14) { f.y = 0.14; f.vy = Math.abs(f.vy); }
-    if (f.y > 0.7) { f.y = 0.7; f.vy = -Math.abs(f.vy); }
-  }
-}
-
 function updateToasts(dtMs: number) {
   for (const t of toasts) { t.age += dtMs; t.y -= 0.00006 * dtMs; }
-  for (let i = toasts.length - 1; i >= 0; i--) if (toasts[i].age > 1500) toasts.splice(i, 1);
+  for (let i = toasts.length - 1; i >= 0; i--) if (toasts[i].age > TOAST_MS) toasts.splice(i, 1);
+  if (notice && (notice.age += dtMs) > TOAST_MS) notice = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -839,13 +844,15 @@ function showInfo(m: Molecule, isNew: boolean) {
     })
     .join('');
   infoEl.innerHTML = `
-    <div class="info-head" style="--accent:${m.color}">
-      <span class="info-formula">${m.formula}</span>
-      <span class="info-name">${localizedName(m, lang)}${isNew ? ' ✦' : ''}</span>
-    </div>
-    <p class="info-desc">${localizedDescription(m, lang)}</p>
-    <div class="info-recipe">${recipeText(m.composition)}</div>
-    <ul class="info-elements">${elems}</ul>`;
+    <div class="info-card" style="--accent:${m.color}">
+      <div class="info-head">
+        <span class="info-formula">${m.formula}</span>
+        <span class="info-name">${localizedName(m, lang)}${isNew ? ' ✦' : ''}</span>
+      </div>
+      <p class="info-desc">${localizedDescription(m, lang)}</p>
+      <div class="info-recipe">${recipeText(m.composition)}</div>
+      <ul class="info-elements">${elems}</ul>
+    </div>`;
   infoEl.classList.remove('hidden');
   clearTimeout(infoTimer);
   infoTimer = setTimeout(() => infoEl.classList.add('hidden'), 7000);
@@ -957,62 +964,87 @@ function drawCauldron(time: number) {
   ctx.stroke();
 
   if (!filled) {
+    if (notice) { drawNotice(cx, cy, r * 1.6, r * 0.9); return; }
     ctx.fillStyle = 'rgba(214,222,235,0.92)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.min(r * 0.16, 26 * DPR)}px system-ui, sans-serif`;
-    ctx.fillText(t(lang, 'cauldron'), cx, cy - r * 0.08);
+    drawText(t(lang, 'cauldron'), cx - r * 0.85, cy - r * 0.25, r * 1.7, r * 0.34, 700, clamp(r * 0.16, 15 * DPR, 26 * DPR));
     ctx.fillStyle = 'rgba(186,200,220,0.95)';
-    ctx.font = `500 ${Math.min(r * 0.1, 15 * DPR)}px system-ui, sans-serif`;
-    ctx.fillText(t(lang, 'cauldronHint'), cx, cy + r * 0.16);
+    drawText(t(lang, 'cauldronHint'), cx - r * 0.85, cy + r * 0.05, r * 1.7, r * 0.22, 500, clamp(r * 0.1, 12 * DPR, 15 * DPR));
     return;
   }
 
-  // Ingredientes acumulados, en anillo dentro del cuenco.
-  const ringR = r * 0.52;
+  // Ingredientes acumulados, en anillo dentro del cuenco: the text goes inside the ring.
+  const ringR = r * 0.74;
   const step = (Math.PI * 2) / ids.length;
+  const s = Math.min(r * 0.17, 34 * DPR, ringR * step * 0.4);
+  const badgeR = clamp(s * 0.5, 8 * DPR, 13 * DPR);
   ids.forEach((id, i) => {
     const a = -Math.PI / 2 + i * step + time * 0.25;
     const ix = cx + Math.cos(a) * ringR;
     const iy = cy + Math.sin(a) * ringR;
-    const s = Math.min(r * 0.2, 34 * DPR);
     drawIngredient(ix, iy, s, id, time);
     // Badge de cantidad.
     const n = contents[id] ?? 0;
     if (n > 1) {
       const bx = ix + s * 0.9, by = iy - s * 0.9;
       ctx.beginPath();
-      ctx.arc(bx, by, 13 * DPR, 0, Math.PI * 2);
+      ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
       ctx.fillStyle = '#0f172a'; ctx.fill();
       ctx.lineWidth = 2 * DPR; ctx.strokeStyle = ingredientColor(id); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `800 ${15 * DPR}px system-ui, sans-serif`;
+      ctx.font = `800 ${badgeR * 1.15}px system-ui, sans-serif`;
       ctx.fillText(`×${n}`, bx, by);
     }
   });
 
   // Etiqueta de receta en el centro.
-  const label = ids.map((id) => `${(contents[id] ?? 0) > 1 ? `${contents[id]} ` : ''}${ingredientLabel(id, lang)}`).join(' + ');
+  const textW = r * 0.95, textH = r * 0.62;
+  if (notice) { drawNotice(cx, cy, textW, textH); return; }
+  const recipe = (name: (id: IngredientId) => string) =>
+    ids.map((id) => `${(contents[id] ?? 0) > 1 ? `${contents[id]} ` : ''}${name(id)}`).join(' + ');
+  const names = recipe((id) => ingredientLabel(id, lang));
+  const readable = fitted(names, textW, textH, 600, 14 * DPR).px >= 9 * DPR;
   ctx.fillStyle = '#e2e8f0';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `600 ${Math.min(r * 0.1, 14 * DPR)}px system-ui, sans-serif`;
-  wrapText(label, cx, cy, r * 1.7, Math.min(r * 0.13, 18 * DPR));
+  drawText(readable ? names : recipe((id) => id), cx - textW / 2, cy - textH / 2, textW, textH, 600, 14 * DPR);
 }
 
-/** Dibuja texto centrado, partido en líneas para no exceder maxWidth. */
-function wrapText(text: string, cx: number, cy: number, maxWidth: number, lineH: number) {
-  const words = text.split(' ');
-  const lines: string[] = [];
-  let line = '';
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; }
-    else line = test;
+/** What just happened, in the middle of the cauldron and instead of its text. */
+function drawNotice(cx: number, cy: number, w: number, h: number) {
+  if (!notice) return;
+  ctx.globalAlpha = Math.max(0, 1 - notice.age / TOAST_MS);
+  ctx.fillStyle = notice.color;
+  drawText(notice.text, cx - w / 2, cy - h / 2, w, h, 800, 38 * DPR);
+  ctx.globalAlpha = 1;
+}
+
+function fitted(text: string, w: number, h: number, weight: number, maxPx: number): FittedText {
+  const key = `${weight} ${maxPx} ${w} ${h} ${text}`;
+  let fit = fittedTexts.get(key);
+  if (!fit) {
+    fit = fitText(text, w, h, maxPx, (line, px) => {
+      ctx.font = canvasFont(weight, px);
+      return ctx.measureText(line).width;
+    });
+    fittedTexts.set(key, fit);
   }
-  if (line) lines.push(line);
-  const startY = cy - ((lines.length - 1) * lineH) / 2;
-  lines.forEach((l, i) => ctx.fillText(l, cx, startY + i * lineH));
+  return fit;
+}
+
+/** Draws `text` in the middle of its box, as big as it fits and never over `maxPx`. */
+function drawText(
+  text: string, x: number, y: number, w: number, h: number,
+  weight: number, maxPx: number, align: 'left' | 'center' = 'center',
+) {
+  const { lines, px, lineHeight } = fitted(text, w, h, weight, maxPx);
+  ctx.font = canvasFont(weight, px);
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  const lineX = align === 'left' ? x : x + w / 2;
+  const firstY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, i) => ctx.fillText(line, lineX, firstY + i * lineHeight));
+}
+
+function canvasFont(weight: number, px: number): string {
+  return `${weight} ${px}px system-ui, sans-serif`;
 }
 
 function drawButton(rect: Rect, label: string, accent: string, progress: number, enabled: boolean) {
@@ -1032,10 +1064,8 @@ function drawButton(rect: Rect, label: string, accent: string, progress: number,
   ctx.strokeStyle = enabled ? accent : 'rgba(148,163,184,0.5)';
   ctx.stroke();
   ctx.fillStyle = enabled ? '#e5e7eb' : 'rgba(148,163,184,0.7)';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${20 * DPR}px system-ui, sans-serif`;
-  ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+  const pad = 8 * DPR;
+  drawText(label, rect.x + pad, rect.y, rect.w - 2 * pad, rect.h, 700, 20 * DPR);
 }
 
 function drawMixButton() {
@@ -1051,10 +1081,11 @@ function drawClearButton() {
 }
 
 function drawFloating() {
-  for (const f of floating) {
-    const cx = f.x * canvas.width;
-    const cy = f.y * canvas.height;
-    const scale = 40 * DPR;
+  for (const f of floating.items) {
+    const { cx } = f.slot;
+    const cy = floatingY(f);
+    const scale = floatingScale(f);
+    if (scale === 0) continue;
     ctx.beginPath();
     ctx.arc(cx, cy, scale * 1.5, 0, Math.PI * 2);
     ctx.fillStyle = f.molecule.color + '22';
@@ -1069,7 +1100,8 @@ function drawFloating() {
     }
     ctx.fillStyle = f.molecule.color;
     ctx.textAlign = 'center';
-    ctx.font = `700 ${16 * DPR}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.font = canvasFont(700, scale * 0.4);
     ctx.fillText(f.molecule.formula, cx, cy + scale * 1.8);
   }
 }
@@ -1089,10 +1121,8 @@ function drawPalette(time: number) {
     const ar = t.size * 0.3;
     if (use3D) scene3d.atom(acx, acy, ar, t.symbol, time); else drawAtom(ctx, acx, acy, ar, t.symbol, time);
     ctx.fillStyle = '#cbd5e1';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `600 ${t.size * 0.13}px system-ui, sans-serif`;
-    ctx.fillText(localizedName(el, lang), t.x + t.size / 2, t.y + t.size * 0.88);
+    const pad = 3 * DPR;
+    drawText(localizedName(el, lang), t.x + pad, t.y + t.size * 0.77, t.size - 2 * pad, t.size * 0.22, 600, Math.max(t.size * 0.13, 11 * DPR));
   }
   // Anillo de progreso de dwell sobre el tile en foco.
   for (const name of SLOTS) {
@@ -1116,20 +1146,15 @@ function drawPalette(time: number) {
  */
 function drawShelf(time: number) {
   const total = invList().length;
-  const pad = 16 * DPR;
   const cells = layout.shelf(invList());
-  const labelY = (cells[0]?.y ?? canvas.height - 86 * DPR) - 18 * DPR;
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
+  const label = layout.shelfLabel();
   ctx.fillStyle = 'rgba(226,232,240,0.9)';
-  ctx.font = `700 ${14 * DPR}px system-ui, sans-serif`;
-  ctx.fillText(`${t(lang, 'inventory')} (${total})`, pad, labelY);
+  drawText(`${t(lang, 'inventory')} (${total})`, label.x, label.y, label.w, label.h, 700, 14 * DPR, 'left');
 
   if (cells.length === 0) {
+    const shelf = layout.emptyShelf();
     ctx.fillStyle = 'rgba(148,163,184,0.8)';
-    ctx.font = `500 ${13 * DPR}px system-ui, sans-serif`;
-    ctx.fillText(t(lang, 'inventoryEmpty'), pad, labelY + 22 * DPR);
+    drawText(t(lang, 'inventoryEmpty'), shelf.x, shelf.y, shelf.w, Math.min(shelf.h, 40 * DPR), 500, 13 * DPR, 'left');
     return;
   }
 
@@ -1147,10 +1172,8 @@ function drawShelf(time: number) {
     const mscale = cell.w * 0.2;
     if (use3D) scene3d.molecule(mcx, mcy, mscale, m, time * 0.35); else drawMolecule(ctx, mcx, mcy, mscale, m);
     ctx.fillStyle = m.color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${12 * DPR}px system-ui, sans-serif`;
-    ctx.fillText(m.formula, cell.x + cell.w / 2, cell.y + cell.h * 0.84);
+    const pad = 3 * DPR;
+    drawText(m.formula, cell.x + pad, cell.y + cell.h * 0.7, cell.w - 2 * pad, cell.h * 0.28, 700, 12 * DPR);
   }
 
   // Anillo de progreso de dwell sobre la celda en foco.
@@ -1171,32 +1194,19 @@ function drawShelf(time: number) {
 /** Indicador de escucha por voz (esquina superior izquierda). */
 function drawVoiceHint() {
   if (!voiceListening) return;
-  const x = 18 * DPR;
-  const y = 26 * DPR;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = `${20 * DPR}px system-ui, sans-serif`;
-  ctx.fillText('🎙', x, y);
+  const { x, y, w, h } = layout.hint();
+  const iconW = 26 * DPR;
   ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
-  ctx.font = `600 ${14 * DPR}px system-ui, sans-serif`;
-  ctx.fillText(t(lang, 'voiceHint'), x + 26 * DPR, y);
+  drawText('🎙', x, y, iconW, h, 400, 20 * DPR, 'left');
+  drawText(t(lang, 'voiceHint'), x + iconW, y, w - iconW, h, 600, 14 * DPR, 'left');
 }
 
-/**
- * Hint del modo manual: mismo rincón que el de voz (esquina superior
- * izquierda) — nunca se solapan, en modo manual la voz no se activa. Debajo
- * del `#langbar` persistente (que ocupa la franja superior) para no quedar
- * tapado por él.
- */
+/** Hint del modo manual: en el lugar del de voz, que en este modo no se activa. */
 function drawManualHint() {
   if (!manualMode) return;
-  const x = 18 * DPR;
-  const y = 58 * DPR;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
+  const { x, y, w, h } = layout.hint();
   ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
-  ctx.font = `600 ${13 * DPR}px system-ui, sans-serif`;
-  ctx.fillText(t(lang, 'manualHint'), x, y);
+  drawText(t(lang, 'manualHint'), x, y, w, h, 600, 13 * DPR, 'left');
 }
 
 /** Anillo punteado sobre el elemento con foco de teclado (átomo/estante/botón). */
@@ -1265,7 +1275,7 @@ function drawToasts() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const t of toasts) {
-    const a = 1 - t.age / 1500;
+    const a = 1 - t.age / TOAST_MS;
     ctx.globalAlpha = Math.max(0, a);
     ctx.fillStyle = t.color;
     ctx.font = `800 ${38 * DPR}px system-ui, sans-serif`;
@@ -1277,6 +1287,10 @@ function drawToasts() {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
 function roundRect(x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -1301,9 +1315,9 @@ function renderIdle(time: number) {
 }
 function idleLoop(now: number) {
   if (running) return;
-  const dt = Math.min(now - lastTime, 100) / 1000;
+  const dt = msSinceLastFrame(now) / 1000;
   lastTime = now;
-  updateFloating(dt);
+  floating.update(dt, false);
   renderIdle(now / 1000);
   requestAnimationFrame(idleLoop);
 }
@@ -1315,7 +1329,7 @@ applyLang(lang);
 
 // Moléculas de muestra flotando como ambiente.
 for (let i = 0; i < 3; i++) {
-  spawnFloating(MOLECULES[(i * 3) % MOLECULES.length], 0.2 + Math.random() * 0.6, 0.2 + Math.random() * 0.18);
+  floating.add(MOLECULES[(i * 3) % MOLECULES.length]);
 }
 lastTime = performance.now();
 requestAnimationFrame(idleLoop);
