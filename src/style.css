@@ -51,13 +51,24 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 1rem;
+  padding-block: 1rem;
+  overflow-y: auto;
   /* Translúcido: deja ver la "pantalla de juego" animada por detrás. */
   background: rgba(5, 6, 10, 0.55);
   backdrop-filter: blur(3px);
   z-index: 10;
   transition: opacity 0.4s ease;
+}
+
+/* Centered with margins: `justify-content: center` leaves the top of cards that are taller
+   than the screen where no scroll can reach it. */
+#overlay > :first-child {
+  margin-top: auto;
+}
+
+#overlay > :last-child {
+  margin-bottom: auto;
 }
 
 #overlay.hidden {
@@ -510,6 +521,81 @@ button#start:disabled {
 .btn-manual:hover {
   border-color: #7dd3fc;
   color: #7dd3fc;
+}
+
+/* --- Start screen on a short screen, like a phone on its side: everything still fits --- */
+@media (max-height: 620px), (max-height: 740px) and (max-width: 559px) {
+  #overlay {
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+  }
+
+  #overlay .card {
+    padding: 1.25rem 2rem 1.5rem;
+  }
+
+  #overlay .lang-card {
+    padding: 0.8rem 1.1rem;
+  }
+
+  .logo {
+    margin-bottom: 0.25rem;
+    font-size: 2.25rem;
+  }
+
+  .card h1 {
+    margin-bottom: 0.25rem;
+    font-size: 1.75rem;
+  }
+
+  .lead {
+    margin-bottom: 0.9rem;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  button#start {
+    padding-block: 0.7rem;
+  }
+
+  #overlay .btn-manual {
+    margin-top: 0.6rem;
+  }
+
+  .privacy {
+    margin-top: 0.7rem;
+  }
+
+  .hint {
+    margin-top: 0.5rem !important;
+  }
+
+  .load-bar {
+    inset: auto 2rem 0.7rem;
+  }
+}
+
+/* With width to spare, the languages go beside the other card and not above it. */
+@media (max-height: 620px) and (min-width: 560px) {
+  #overlay {
+    flex-direction: row;
+    justify-content: center;
+    gap: 1rem;
+    padding-inline: 0.5rem;
+  }
+
+  #overlay > .card {
+    margin-block: auto;
+  }
+
+  /* A width of its own: with the one of its text, the buttons would move with the status. */
+  #overlay > .card:last-child {
+    flex: 0 1 28rem;
+  }
+
+  #overlay .langs {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- Consentimiento GDPR: modal simple encima del overlay de permisos --- */
