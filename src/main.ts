@@ -18,6 +18,7 @@ import {
 import { HandTracker, resolveHandSlots, HAND_SLOTS, type Hand, type HandSlot } from './hands';
 import { ParticleSystem } from './particles';
 import { FloatingMolecules, floatingScale, floatingY } from './floating';
+import { HoldButton, type HandsAt } from './hold-button';
 import { fitText, type FittedText } from './fit-text';
 import { drawAtom, drawMolecule } from './structure';
 import { Scene3D } from './render3d';
@@ -36,7 +37,7 @@ import { hasConsent, grantConsent } from './privacy-consent';
 const DWELL_MS = 850;        // agarrar un átomo de la paleta
 const DEPOSIT_MS = 320;      // soltar lo que sostenés dentro del cuenco
 const MIX_DWELL_MS = 900;    // botón "Mezclar" por dwell
-const CLEAR_DWELL_MS = 800;  // botón "Vaciar" por dwell
+const CLEAR_HOLD_MS = 1800;  // "Empty": twice as long as "Mix", because it loses what was made
 const SHELF_DWELL_MS = 750;  // sacar un producto del estante por dwell
 const COOLDOWN_MS = 1200;    // entre mezclas
 const MAX_COUNT = 6;
@@ -236,14 +237,12 @@ interface HandState {
   depositMs: number;
   /** Progreso de dwell sobre el botón Mezclar. */
   mixMs: number;
-  /** Progreso de dwell sobre el botón Vaciar. */
-  clearMs: number;
   /** Producto del estante sobre el que se está haciendo dwell (o null). */
   shelfId: IngredientId | null; shelfMs: number;
 }
 const makeHand = (): HandState => ({
   present: false, x: 0, y: 0, held: null, count: 0,
-  dwellSymbol: null, dwellMs: 0, depositMs: 0, mixMs: 0, clearMs: 0,
+  dwellSymbol: null, dwellMs: 0, depositMs: 0, mixMs: 0,
   shelfId: null, shelfMs: 0,
 });
 // `SlotName`/`SLOTS` son un alias local de `HandSlot`/`HAND_SLOTS` (hands.ts):
@@ -251,6 +250,7 @@ const makeHand = (): HandState => ({
 type SlotName = HandSlot;
 const SLOTS = HAND_SLOTS;
 const hands: Record<SlotName, HandState> = { Left: makeHand(), Right: makeHand() };
+const clearHold = new HoldButton(CLEAR_HOLD_MS);
 
 // El cuenco de alquimia: multiset de ingredientes acumulados (átomos y/o productos).
 const contents: Cauldron = {};
@@ -493,7 +493,7 @@ function syncHands(detected: Hand[]) {
 }
 
 function resetDwell(st: HandState) {
-  st.dwellSymbol = null; st.dwellMs = 0; st.depositMs = 0; st.mixMs = 0; st.clearMs = 0;
+  st.dwellSymbol = null; st.dwellMs = 0; st.depositMs = 0; st.mixMs = 0;
   st.shelfId = null; st.shelfMs = 0;
 }
 
@@ -505,8 +505,9 @@ function updateInteraction(dtMs: number) {
   const tiles = layout.tiles();
   const c = layout.cauldron();
   const mix = layout.mixButton();
-  const clr = layout.clearButton();
   const shelf = layout.shelf(invList());
+
+  if (clearHold.update(handsAt(layout.clearButton()), cauldronHasContents(), dtMs)) clearCauldron();
 
   for (const name of SLOTS) {
     const st = hands[name];
@@ -517,7 +518,7 @@ function updateInteraction(dtMs: number) {
     if (!st.held) {
       const cellHit = shelf.find((cell) => inRect(st.x, st.y, cell));
       if (cellHit) {
-        st.dwellSymbol = null; st.dwellMs = 0; st.depositMs = 0; st.mixMs = 0; st.clearMs = 0;
+        st.dwellSymbol = null; st.dwellMs = 0; st.depositMs = 0; st.mixMs = 0;
         if (st.shelfId === cellHit.formula) {
           st.shelfMs += dtMs;
           if (st.shelfMs >= SHELF_DWELL_MS) { st.shelfMs = 0; giveIngredient(cellHit.formula); }
@@ -530,7 +531,7 @@ function updateInteraction(dtMs: number) {
     // 1) Paleta de átomos (arriba): agarrar/stackear por dwell.
     const over = tileUnder(st.x, st.y, tiles);
     if (over) {
-      st.depositMs = 0; st.mixMs = 0; st.clearMs = 0;
+      st.depositMs = 0; st.mixMs = 0;
       if (st.dwellSymbol === over.symbol) {
         st.dwellMs += dtMs;
         if (st.dwellMs >= DWELL_MS) {
@@ -546,7 +547,7 @@ function updateInteraction(dtMs: number) {
     // 2) Botón Mezclar (dwell). Solo cuenta si hay algo para mezclar y no estamos
     //    en cooldown; si no, el botón se comporta como deshabilitado (sin spam).
     if (inRect(st.x, st.y, mix)) {
-      st.depositMs = 0; st.clearMs = 0;
+      st.depositMs = 0;
       if (cauldronHasContents() && cooldown === 0) {
         st.mixMs += dtMs;
         if (st.mixMs >= MIX_DWELL_MS) { st.mixMs = 0; mezclar(); }
@@ -555,16 +556,7 @@ function updateInteraction(dtMs: number) {
     }
     st.mixMs = 0;
 
-    // 3) Botón Vaciar (dwell).
-    if (inRect(st.x, st.y, clr)) {
-      st.depositMs = 0;
-      st.clearMs += dtMs;
-      if (st.clearMs >= CLEAR_DWELL_MS) { st.clearMs = 0; clearCauldron(); }
-      continue;
-    }
-    st.clearMs = 0;
-
-    // 4) Cuenco: si la mano sostiene algo y lo mete adentro, lo deposita.
+    // 3) Cuenco: si la mano sostiene algo y lo mete adentro, lo deposita.
     if (st.held && Math.hypot(st.x - c.cx, st.y - c.cy) <= c.r * 1.04) {
       st.depositMs += dtMs;
       if (st.depositMs >= DEPOSIT_MS) { st.depositMs = 0; deposit(st); }
@@ -572,6 +564,17 @@ function updateInteraction(dtMs: number) {
     }
     st.depositMs = 0;
   }
+}
+
+function handsAt(button: Rect): HandsAt {
+  let at: HandsAt = 'unseen';
+  for (const name of SLOTS) {
+    const { present, x, y } = hands[name];
+    if (!present) continue;
+    if (inRect(x, y, button)) return 'button';
+    at = 'elsewhere';
+  }
+  return at;
 }
 
 /** Mete lo que sostiene la mano en el cuenco y la deja libre. */
@@ -1076,8 +1079,7 @@ function drawMixButton() {
 
 function drawClearButton() {
   const rect = layout.clearButton();
-  const progress = Math.max(hands.Left.clearMs, hands.Right.clearMs) / CLEAR_DWELL_MS;
-  drawButton(rect, t(lang, 'empty'), '#f87171', progress, cauldronHasContents());
+  drawButton(rect, t(lang, 'empty'), '#f87171', clearHold.progress, cauldronHasContents());
 }
 
 function drawFloating() {

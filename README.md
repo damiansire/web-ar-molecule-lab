@@ -25,7 +25,8 @@ installs.
    up (e.g. 2 hydrogen + 1 oxygen).
 4. Say **“mix”** (or hold your fingertip on the **✨ Mix** button) and the
    cauldron resolves the recipe: the molecule is born and enters your **inventory**. No
-   reaction? Adjust and try again, or **🗑 Empty** to start over.
+   reaction? Adjust and try again, or keep your fingertip on **🗑 Empty** for about two
+   seconds to start over.
 5. Anything you already made can be **re-summoned** by voice (“water”) or by taking it from
    the inventory **shelf** with your hand — and you can drop it back into the cauldron as
    an ingredient.
