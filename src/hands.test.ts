@@ -230,4 +230,49 @@ describe('HandTracker.init', () => {
     expect(workers[0].terminated).toBe(true);
     expect(startSync).not.toHaveBeenCalled();
   });
+
+  /** The fallback cannot be cancelled while it starts: `arrive` finishes it after the fact. */
+  function holdFallback(startSync: ReturnType<typeof setup>['startSync']) {
+    const landmarker = { close: vi.fn() };
+    let arrive!: () => Promise<unknown>;
+    startSync.mockReturnValueOnce(new Promise((resolve) => {
+      arrive = () => {
+        resolve(landmarker as unknown as HandLandmarker);
+        return vi.advanceTimersByTimeAsync(0);
+      };
+    }));
+    return { landmarker, arrive };
+  }
+
+  it('disposing while the fallback starts closes it when it arrives, and is never ready', async () => {
+    const { tracker, init, finish, workers, phases, startSync } = setup();
+    const { landmarker, arrive } = holdFallback(startSync);
+    const failed = expect(init()).rejects.toThrow('disposed');
+    await finish();
+    workers[0].answer({ type: 'error', message: 'no WebGL' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(startSync).toHaveBeenCalledTimes(1);
+    tracker.dispose();
+    await arrive();
+    await failed;
+    expect(landmarker.close).toHaveBeenCalledTimes(1);
+    expect(phases).toEqual(['starting']);
+  });
+
+  it.each([[true, 1], [false, 0]])(
+    'after losing the worker, the fallback is closed only if it was disposed (%s)',
+    async (disposed, closed) => {
+      const { tracker, init, finish, workers, startSync } = setup();
+      const ready = init();
+      await finish();
+      workers[0].answer({ type: 'ready' });
+      await ready;
+      const { landmarker, arrive } = holdFallback(startSync);
+      workers[0].dispatchEvent(new Event('error'));
+      expect(startSync).toHaveBeenCalledTimes(1);
+      if (disposed) tracker.dispose();
+      await arrive();
+      expect(landmarker.close).toHaveBeenCalledTimes(closed);
+    },
+  );
 });

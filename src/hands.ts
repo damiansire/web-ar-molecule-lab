@@ -62,7 +62,7 @@ export class HandTracker {
   private readonly createWorker: () => Worker;
   private readonly downloadFiles: typeof downloadModelFiles;
   private readonly createSyncLandmarker: (files: ModelFiles) => Promise<HandLandmarker>;
-  /** Cancels the start in progress, if there is one, when the tracker is disposed. */
+  /** Aborted by `dispose()`: cancels a start in progress, also the one after losing the worker. */
   private loading: AbortController | null = null;
   /** Kept for the synchronous fallback if the worker dies later. */
   private files: ModelFiles | null = null;
@@ -116,7 +116,7 @@ export class HandTracker {
     } catch (err) {
       throwIfDisposed(loading.signal);
       console.warn('Hand worker no disponible; uso detección síncrona.', err);
-      await this.initSync(files);
+      await this.initSync(files, loading.signal);
     }
     onProgress({ phase: 'ready' });
   }
@@ -197,16 +197,21 @@ export class HandTracker {
     if (w) { try { w.terminate(); } catch { /* noop */ } }
     // Re-init síncrono en background; si falla, quedamos sin tracking (mejor que
     // un freeze): el resto del juego (voz, render) sigue vivo.
-    if (!this.files) return;
-    this.initSync(this.files).catch((err) => console.warn('Fallback síncrono falló.', err));
+    if (!this.files || !this.loading) return;
+    this.initSync(this.files, this.loading.signal).catch((err) => console.warn('Fallback síncrono falló.', err));
   }
 
-  private async initSync(files: ModelFiles): Promise<void> {
+  private async initSync(files: ModelFiles, signal: AbortSignal): Promise<void> {
+    let landmarker: HandLandmarker;
     try {
-      this.syncLandmarker = await this.createSyncLandmarker(files);
+      landmarker = await this.createSyncLandmarker(files);
     } catch (cause) {
       throw new DetectorStartError('The hand detector did not start', { cause });
     }
+    // MediaPipe cannot be cancelled while it starts, so it may arrive after dispose().
+    if (signal.aborted) landmarker.close();
+    throwIfDisposed(signal);
+    this.syncLandmarker = landmarker;
   }
 
   /**
