@@ -1,0 +1,39 @@
+version: 2
+
+# Without this, updates and security fixes arrive only when somebody looks for them.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # The types describe one exact release of three, so they move together whatever
+      # the size of the bump.
+      three:
+        applies-to: version-updates
+        patterns:
+          - three
+          - '@types/three'
+      # Without majors: one that cannot go in yet would hold back the rest.
+      dev-dependencies:
+        applies-to: version-updates
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'
