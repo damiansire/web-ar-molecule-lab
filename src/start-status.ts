@@ -1,0 +1,104 @@
+/**
+ * What the start screen says while the camera and the hand detector get ready, as data
+ * (no DOM): `main.ts` only paints it.
+ */
+import { t, type Lang, type UIKey } from './i18n';
+
+/** How far the hand detector is. */
+export type DetectorProgress =
+  | { readonly phase: 'connecting' }
+  | {
+      readonly phase: 'downloading';
+      readonly receivedBytes: number;
+      /** `null` when it is not known: see `DownloadMeter`. */
+      readonly totalBytes: number | null;
+    }
+  | { readonly phase: 'starting' }
+  | { readonly phase: 'ready' };
+
+export interface StartState {
+  /** The browser is asking for permission or opening the camera. */
+  readonly openingCamera: boolean;
+  /** `null` until someone shows interest in playing: nothing is downloaded before. */
+  readonly detector: DetectorProgress | null;
+  readonly failure: UIKey | null;
+}
+
+export const IDLE_START: StartState = { openingCamera: false, detector: null, failure: null };
+
+export interface StartStatusView {
+  readonly text: string;
+  readonly isError: boolean;
+  /** How full the bar is, 0..1, or `null` when there is no honest number for it. */
+  readonly fraction: number | null;
+}
+
+/**
+ * A failure hides everything else, and the camera goes before the detector because the
+ * browser may be waiting for an answer. The bar keeps showing the download meanwhile.
+ */
+export function describeStart(state: StartState, lang: Lang): StartStatusView {
+  if (state.failure) return { text: t(lang, state.failure), isError: true, fraction: null };
+  const detector = state.detector
+    ? describeDetector(state.detector, lang)
+    : { text: t(lang, 'statusIdle'), fraction: null };
+  const text = state.openingCamera ? t(lang, 'statusCam') : detector.text;
+  return { text, isError: false, fraction: detector.fraction };
+}
+
+function describeDetector(
+  progress: DetectorProgress,
+  lang: Lang,
+): { text: string; fraction: number | null } {
+  switch (progress.phase) {
+    case 'connecting':
+      return { text: t(lang, 'statusConnecting'), fraction: 0 };
+    case 'downloading': {
+      const { receivedBytes, totalBytes } = progress;
+      if (!totalBytes) {
+        const megabytes = (receivedBytes / 1e6).toLocaleString(lang, {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        });
+        return { text: `${t(lang, 'statusDownload')}: ${megabytes} MB`, fraction: null };
+      }
+      const fraction = receivedBytes / totalBytes;
+      // Rounded down: 99.9% is not finished.
+      return { text: `${t(lang, 'statusDownload')}: ${Math.floor(fraction * 100)} %`, fraction };
+    }
+    case 'starting':
+      return { text: t(lang, 'statusWarmup'), fraction: 1 };
+    case 'ready':
+      return { text: t(lang, 'statusReady'), fraction: null };
+    default: {
+      const unhandled: never = progress;
+      throw new Error(`Detector phase without a text: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/** Adds up the bytes of several files that arrive at the same time. */
+export class DownloadMeter {
+  private receivedBytes = 0;
+  private readonly expectedBytes: number | null;
+
+  /** One size per file, once decompressed; `undefined` when it is not known. */
+  constructor(sizes: readonly (number | undefined)[]) {
+    this.expectedBytes = sizes.reduce<number | null>(
+      (total, size) => (total === null || size === undefined ? null : total + size),
+      0,
+    );
+  }
+
+  add(bytes: number): DetectorProgress {
+    this.receivedBytes += bytes;
+    // More bytes than expected means the expected size was wrong. No percentage is
+    // better than one stuck at 100% while the download goes on.
+    const known = this.expectedBytes !== null && this.receivedBytes <= this.expectedBytes;
+    return {
+      phase: 'downloading',
+      receivedBytes: this.receivedBytes,
+      totalBytes: known ? this.expectedBytes : null,
+    };
+  }
+}

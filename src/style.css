@@ -66,6 +66,7 @@ body {
 }
 
 .card {
+  position: relative;
   max-width: 32rem;
   padding: 2.5rem;
   text-align: center;
@@ -340,6 +341,27 @@ button#start:disabled {
 
 .hint.error {
   color: #f87171 !important;
+}
+
+/* Download of the hand detector. It lives in the padding of its card, so nothing moves
+   when it appears: the download may start while the pointer is over the button. */
+.load-bar {
+  position: absolute;
+  inset: auto 2.5rem 1.4rem;
+  height: 0.3rem;
+  overflow: hidden;
+  visibility: hidden;
+  border-radius: 0.15rem;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+/* No transition: each piece of the download would restart it before it ends, and the bar
+   would stay behind the percentage written above it. */
+.load-bar > div {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: #38bdf8;
 }
 
 /* --- Modo manual (sin cámara): botón secundario, discreto --- */

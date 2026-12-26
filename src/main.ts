@@ -24,6 +24,7 @@ import { createInventory } from './inventory';
 import { t, LANGS, LANG_LABEL, LANG_FLAG_SVG, LANG_NAME, type Lang } from './i18n';
 import { Layout, tileUnder, inRect, type Rect } from './layout';
 import { startFailureKey } from './media-errors';
+import { describeStart, IDLE_START, type StartState } from './start-status';
 import { buildFocusSequence, nextFocusIndex, type ManualTarget } from './manual-control';
 import { hasConsent, grantConsent } from './privacy-consent';
 
@@ -56,6 +57,8 @@ const use3D = scene3d.available;
 const video = document.querySelector<HTMLVideoElement>('#cam')!;
 const overlay = document.querySelector<HTMLDivElement>('#overlay')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
+const loadBarEl = document.querySelector<HTMLDivElement>('#loadBar')!;
+const loadBarFillEl = loadBarEl.querySelector('div')!;
 const infoEl = document.querySelector<HTMLElement>('#info')!;
 const startBtn = document.querySelector<HTMLButtonElement>('#start')!;
 const manualStartBtn = document.querySelector<HTMLButtonElement>('#manualStart')!;
@@ -89,15 +92,34 @@ resize();
 // Precarga del modelo (perezosa: recién en la primera intención del usuario)
 // ---------------------------------------------------------------------------
 const tracker = new HandTracker();
-let modelReady: Promise<boolean> | null = null;
+let modelReady: Promise<void> | null = null;
+let startState: StartState = IDLE_START;
 
-function preloadModel(): Promise<boolean> {
+function updateStart(change: Partial<StartState>) {
+  startState = { ...startState, ...change };
+  paintStart();
+}
+
+function paintStart() {
+  const { text, isError, fraction } = describeStart(startState, lang);
+  statusEl.textContent = text;
+  statusEl.classList.toggle('error', isError);
+  loadBarEl.style.visibility = fraction === null ? 'hidden' : 'visible';
+  if (fraction === null) return;
+  loadBarFillEl.style.width = `${fraction * 100}%`;
+  loadBarEl.setAttribute('aria-valuenow', String(Math.floor(fraction * 100)));
+}
+
+function preloadModel(): Promise<void> {
   if (!modelReady) {
-    statusEl.textContent = t(lang, 'statusWarmup');
-    modelReady = tracker.init().then(
-      () => { statusEl.textContent = t(lang, 'statusReady'); return true; },
-      (err) => { console.error(err); statusEl.textContent = t(lang, 'statusErr'); return false; },
-    );
+    modelReady = tracker.init((detector) => updateStart({ detector }));
+    // Nobody may be waiting for it yet (it starts on hover), so the failure is told here.
+    // Forgetting it lets the next click try again.
+    modelReady.catch((err) => {
+      console.error(err);
+      modelReady = null;
+      updateStart({ detector: null, failure: startFailureKey(err) });
+    });
   }
   return modelReady;
 }
@@ -168,8 +190,8 @@ function applyLang(l: Lang) {
   if (consentBodyEl) consentBodyEl.textContent = t(l, 'consentBody');
   consentAcceptBtn.textContent = t(l, 'consentAccept');
   consentDeclineBtn.textContent = t(l, 'consentDecline');
-  // El status solo se pisa si seguimos en la pantalla idle (sin warmup en curso).
-  if (!running && !modelReady) statusEl.textContent = t(l, 'statusIdle');
+  loadBarEl.setAttribute('aria-label', t(l, 'statusDownload'));
+  paintStart();
   renderLangButtons();
   // En vivo, reiniciamos el reconocedor para que escuche en el nuevo idioma.
   if (changed && running && voiceListening) restartVoice();
@@ -314,7 +336,7 @@ async function start() {
   try {
     const consented = await ensureConsent();
     if (!consented) { startBtn.disabled = false; return; }
-    statusEl.textContent = t(lang, 'statusCam');
+    updateStart({ openingCamera: true, failure: null });
     const stream = await requestMedia();
     camStream = stream;
     // Solo el video alimenta el tracking; el track de audio (si lo hay) queda
@@ -322,8 +344,8 @@ async function start() {
     video.srcObject = stream;
     await video.play();
 
-    const ok = await preloadModel();
-    if (!ok) throw new Error('MODEL_NOT_READY');
+    updateStart({ openingCamera: false });
+    await preloadModel();
 
     audioCtx = new AudioContext();
     resetGame();
@@ -337,8 +359,7 @@ async function start() {
   } catch (err) {
     console.error(err);
     stopCamera();
-    statusEl.textContent = t(lang, startFailureKey(err));
-    statusEl.classList.add('error');
+    updateStart({ openingCamera: false, failure: startFailureKey(err) });
     startBtn.disabled = false;
   }
 }

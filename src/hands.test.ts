@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest';
-import { isWorkerBackpressureStale, WORKER_RESULT_TIMEOUT_MS, resolveHandSlots, type Hand } from './hands';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import type { HandLandmarker } from '@mediapipe/tasks-vision';
+import {
+  HandTracker,
+  isWorkerBackpressureStale,
+  WORKER_INIT_TIMEOUT_MS,
+  WORKER_RESULT_TIMEOUT_MS,
+  resolveHandSlots,
+  type Hand,
+} from './hands';
+import type { MainToWorkerMessage, WorkerToMainMessage } from './hands-worker-protocol';
+import { DetectorDownloadError, DetectorStartError } from './media-errors';
+import type { downloadModelFiles, ModelFiles } from './model-files';
+import type { DetectorProgress } from './start-status';
 
 /** Construye una detección de MediaPipe con la punta del índice en (tipX, tipY) normalizados. */
 function hand(handedness: string, tipX: number, tipY: number): Hand {
@@ -75,5 +87,147 @@ describe('isWorkerBackpressureStale', () => {
   it('respeta un timeout custom', () => {
     expect(isWorkerBackpressureStale(true, 600, 0, 500)).toBe(true);
     expect(isWorkerBackpressureStale(true, 400, 0, 500)).toBe(false);
+  });
+});
+
+const FILES: ModelFiles = {
+  bundle: new Blob(['bundle']),
+  wasmLoader: new Blob(['loader']),
+  wasmBinary: new Blob(['wasm']),
+  model: new Blob(['model']),
+};
+
+/** Only what `HandTracker` uses of a Worker. */
+class FakeWorker extends EventTarget {
+  readonly posted: MainToWorkerMessage[] = [];
+  terminated = false;
+  postMessage(message: MainToWorkerMessage) { this.posted.push(message); }
+  terminate() { this.terminated = true; }
+  answer(data: WorkerToMainMessage) { this.dispatchEvent(new MessageEvent('message', { data })); }
+}
+
+/**
+ * The time to start the worker used to include the download. On a slow connection the
+ * worker was given up with the files on their way, and the page went on downloading them
+ * for the detection that freezes it on every frame.
+ */
+describe('HandTracker.init', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A tracker whose download stays open until the test finishes it. */
+  function setup() {
+    const workers: FakeWorker[] = [];
+    const phases: DetectorProgress['phase'][] = [];
+    let finish!: (files: ModelFiles) => void;
+    let fail!: (reason: Error) => void;
+    const download = vi.fn<typeof downloadModelFiles>(
+      () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }),
+    );
+    const startSync = vi.fn(async (_files: ModelFiles) => ({}) as HandLandmarker);
+    const tracker = new HandTracker({
+      createWorker: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker as unknown as Worker;
+      },
+      downloadFiles: download,
+      createSyncLandmarker: startSync,
+    });
+    return {
+      tracker, workers, phases, download, startSync,
+      init: () => tracker.init(({ phase }) => phases.push(phase)),
+      finish: () => { finish(FILES); return vi.advanceTimersByTimeAsync(0); },
+      fail: (reason: Error) => fail(reason),
+    };
+  }
+  const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000);
+
+  it('a ten minute download still starts the worker, with its whole time', async () => {
+    const { init, finish, workers, phases, startSync } = setup();
+    const ready = init();
+    await minutes(10);
+    expect(workers).toHaveLength(0);
+    expect(startSync).not.toHaveBeenCalled();
+
+    await finish();
+    expect(workers[0].posted).toEqual([{ type: 'init', files: FILES }]);
+    await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS - 1);
+    expect(workers[0].terminated).toBe(false);
+    workers[0].answer({ type: 'ready' });
+    await ready;
+    expect(phases).toEqual(['starting', 'ready']);
+    expect(startSync).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a worker that hangs leaves its place to the synchronous detection, with the same files', async () => {
+    const { init, finish, workers, download, startSync } = setup();
+    const ready = init();
+    await finish();
+    await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS);
+    await ready;
+    expect(workers[0].terminated).toBe(true);
+    expect(startSync).toHaveBeenCalledWith(FILES);
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('a worker whose script does not load does not wait for the limit', async () => {
+    const { init, finish, workers, startSync } = setup();
+    const ready = init();
+    await finish();
+    workers[0].dispatchEvent(new Event('error'));
+    await ready; // without moving the clock
+    expect(startSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed download is told as it is, and the next try downloads again', async () => {
+    const { init, fail, finish, workers, download, startSync } = setup();
+    const failed = expect(init()).rejects.toBeInstanceOf(DetectorDownloadError);
+    fail(new DetectorDownloadError('no connection'));
+    await failed;
+    expect(workers).toHaveLength(0);
+    expect(startSync).not.toHaveBeenCalled();
+
+    const ready = init();
+    await finish();
+    workers[0].answer({ type: 'ready' });
+    await ready;
+    expect(download).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that the detector did not start when the fallback fails too', async () => {
+    const { init, finish, workers, startSync } = setup();
+    startSync.mockRejectedValueOnce(new Error('no WebGL'));
+    const failed = expect(init()).rejects.toBeInstanceOf(DetectorStartError);
+    await finish();
+    workers[0].answer({ type: 'error', message: 'no WebGL' });
+    await failed;
+  });
+
+  it('disposing while it downloads cancels it and starts nothing', async () => {
+    const { tracker, init, finish, workers, download } = setup();
+    const failed = expect(init()).rejects.toThrow('disposed');
+    tracker.dispose();
+    expect(download.mock.calls[0][0].signal.aborted).toBe(true);
+    await finish(); // even if the last byte had already arrived
+    await failed;
+    expect(workers).toHaveLength(0);
+  });
+
+  it('disposing while the worker starts stops it, without the fallback', async () => {
+    const { tracker, init, finish, workers, startSync } = setup();
+    const failed = expect(init()).rejects.toThrow('disposed');
+    await finish();
+    tracker.dispose();
+    await failed;
+    expect(workers[0].terminated).toBe(true);
+    expect(startSync).not.toHaveBeenCalled();
   });
 });

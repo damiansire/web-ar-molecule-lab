@@ -21,7 +21,8 @@ diseño:
   encolar frames más rápido de lo que el worker los puede procesar.
 - **Watchdog de dos capas**: `WORKER_RESULT_TIMEOUT_MS` (2s) suelta el
   back-pressure si un `result` se perdió o el worker murió sin disparar
-  `error`; `WORKER_INIT_TIMEOUT_MS` (9s) cubre el arranque (CDN/WASM colgado).
+  `error`; `WORKER_INIT_TIMEOUT_MS` (9s) cubre el arranque (WASM o GPU colgados)
+  y empieza a contar con los archivos ya descargados (`src/model-files.ts`).
   Si el worker no está disponible, cae a un `HandLandmarker` síncrono en el
   hilo principal (`initSync`) — degradado pero funcional.
 - **Protocolo tipado** (`src/hands-worker-protocol.ts`): antes los mensajes se

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { startFailureKey } from './media-errors';
+import { DetectorDownloadError, DetectorStartError, startFailureKey } from './media-errors';
 
 /**
  * Cubre el fallback de "cámara denegada" (warm-3/warm-5 del roast): antes de
@@ -25,15 +25,19 @@ describe('startFailureKey', () => {
     expect(startFailureKey(new DOMException('bad constraints', 'OverconstrainedError'))).toBe('statusErrNoCamera');
   });
 
-  it('cámara concedida pero el modelo de manos no cargó → statusErrModel, no "revisá permisos"', () => {
-    expect(startFailureKey(new Error('MODEL_NOT_READY'))).toBe('statusErrModel');
+  it('the detector was not downloaded → statusErrModel, not "check permissions"', () => {
+    expect(startFailureKey(new DetectorDownloadError('cut'))).toBe('statusErrModel');
+  });
+
+  it('the detector is here but did not start → statusErrDetector, not "check your connection"', () => {
+    expect(startFailureKey(new DetectorStartError('no WebGL'))).toBe('statusErrDetector');
   });
 
   it('otro DOMException no mapeado cae al genérico', () => {
     expect(startFailureKey(new DOMException('raro', 'AbortError'))).toBe('statusErr');
   });
 
-  it('error no reconocido (ni DOMException ni MODEL_NOT_READY) cae al genérico', () => {
+  it('error no reconocido (ni DOMException ni del detector) cae al genérico', () => {
     expect(startFailureKey(new Error('algo distinto'))).toBe('statusErr');
     expect(startFailureKey('un string cualquiera')).toBe('statusErr');
     expect(startFailureKey(undefined)).toBe('statusErr');
