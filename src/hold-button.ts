@@ -6,12 +6,16 @@
 /** Seen elsewhere for less than this, the tracking only lost the hand on the button for some frames. */
 export const HAND_LEFT_MS = 400;
 
+/** Out of the button for no more than this, the hand may still be there: the charge waits for it. */
+export const HAND_LOST_MS = 200;
+
 /** Where the hands are: one on the button, all of them elsewhere, or none in sight. */
 export type HandsAt = 'button' | 'elsewhere' | 'unseen';
 
 export class HoldButton {
   private readonly holdMs: number;
   private heldMs = 0;
+  private awayMs = 0;
   private elsewhereMs = 0;
   /** A hand can arrive and press: the button was left since the last time it could not. */
   private ready = false;
@@ -31,12 +35,14 @@ export class HoldButton {
    */
   update(hands: HandsAt, canAct: boolean, dtMs: number): boolean {
     if (hands !== 'button') {
-      this.heldMs = 0;
+      this.awayMs += dtMs;
+      if (this.awayMs > HAND_LOST_MS) this.heldMs = 0;
       // A hand that comes back into sight on the button may never have left it.
       if (hands === 'elsewhere') this.elsewhereMs += dtMs;
       if (this.elsewhereMs >= HAND_LEFT_MS) this.ready = true;
       return false;
     }
+    this.awayMs = 0;
     this.elsewhereMs = 0;
     if (!canAct) this.ready = false;
     this.heldMs = this.ready ? this.heldMs + dtMs : 0;
