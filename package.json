@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.188.0",
-    "typescript": "~6.0.2",
+    "typescript": "~7.1.2",
     "vite": "^8.0.12",
     "vitest": "^5.1.2"
   },
