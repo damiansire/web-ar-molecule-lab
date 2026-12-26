@@ -7,21 +7,11 @@
  * y lee el último resultado disponible — nunca espera la inferencia. Si el worker
  * o las APIs necesarias no están disponibles, cae a detección síncrona.
  */
-import {
-  HandLandmarker,
-  FilesetResolver,
-  type NormalizedLandmark,
-} from '@mediapipe/tasks-vision';
+import { HandLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { isWorkerToMainMessage, type MainToWorkerMessage } from './hands-worker-protocol';
-
-// Vendorizado desde npm a public/mediapipe/ por scripts/vendor-mediapipe.mjs
-// (predev/prebuild) — servido desde 'self', no jsdelivr. BASE_URL resuelve
-// correcto tanto en dev ('/') como en GitHub Pages ('/web-ar-molecule-lab/').
-const WASM_URL = `${import.meta.env.BASE_URL}mediapipe/wasm`;
-// El modelo (.task) es un binario de datos ajeno al paquete npm — sigue en el
-// CDN de Google (ver vite.config.ts para el porqué de no vendorizarlo).
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+import { DetectorStartError } from './media-errors';
+import { downloadModelFiles, type ModelFiles } from './model-files';
+import type { DetectorProgress } from './start-status';
 
 // Frame que mandamos al detector: 480px de ancho alcanza para los landmarks y
 // abarata el upload + la inferencia (el render usa el video full-res aparte).
@@ -42,11 +32,9 @@ const MIN_DETECT_INTERVAL_MS = 33; // ~30 Hz
 // se perdió el mensaje o murió y reseteamos `busy` para no congelar el tracking.
 export const WORKER_RESULT_TIMEOUT_MS = 2000;
 
-// Si el handshake de init() (worker listo o CDN de MediaPipe respondiendo) no
-// resuelve en este lapso, asumimos que el worker/CDN está colgado y caemos al
-// fallback síncrono en vez de dejar al usuario esperando para siempre en
-// "Cargando…" (el watchdog de arriba cubre el pump por-frame; este cubre el
-// arranque, que hoy no tenía ningún límite).
+// Time the worker has to start the detector (compile the WASM, load the model) before it
+// counts as hung and the synchronous fallback takes over. It begins when the files are
+// here: the download has no total limit and its own watchdog (see model-files.ts).
 export const WORKER_INIT_TIMEOUT_MS = 9000;
 
 /**
@@ -63,7 +51,21 @@ export function isWorkerBackpressureStale(
   return busy && now - lastPostAt > timeoutMs;
 }
 
+/** Injectable for tests; the real ones by default. */
+export interface HandTrackerDeps {
+  createWorker?: () => Worker;
+  downloadFiles?: typeof downloadModelFiles;
+  createSyncLandmarker?: (files: ModelFiles) => Promise<HandLandmarker>;
+}
+
 export class HandTracker {
+  private readonly createWorker: () => Worker;
+  private readonly downloadFiles: typeof downloadModelFiles;
+  private readonly createSyncLandmarker: (files: ModelFiles) => Promise<HandLandmarker>;
+  /** Cancels the start in progress, if there is one, when the tracker is disposed. */
+  private loading: AbortController | null = null;
+  /** Kept for the synchronous fallback if the worker dies later. */
+  private files: ModelFiles | null = null;
   private worker: Worker | null = null;
   private busy = false;
   /** `performance.now()` del último frame posteado al worker (watchdog). */
@@ -84,68 +86,96 @@ export class HandTracker {
   /** Contador de detecciones completadas (para medir Hz reales). */
   resultCount = 0;
 
+  constructor(deps: HandTrackerDeps = {}) {
+    this.createWorker = deps.createWorker ?? createHandsWorker;
+    this.downloadFiles = deps.downloadFiles ?? downloadModelFiles;
+    this.createSyncLandmarker = deps.createSyncLandmarker ?? createSyncLandmarker;
+  }
+
   /** Último resultado de detección (se actualiza async desde el worker). */
   get hands(): Hand[] {
     return this._hands;
   }
 
-  async init(): Promise<void> {
+  /**
+   * Downloads the files, starts the detector and resolves when it can receive frames. A
+   * slow or failed download never leads to the synchronous fallback, which freezes the
+   * page on every frame: that is only for a worker that does not start with its files.
+   * After a failure it can be called again.
+   */
+  async init(onProgress: (progress: DetectorProgress) => void = () => {}): Promise<void> {
+    const loading = new AbortController();
+    this.loading = loading;
+    const files = await this.downloadFiles({ onProgress, signal: loading.signal });
+    throwIfDisposed(loading.signal);
+    this.files = files;
+    onProgress({ phase: 'starting' });
     try {
-      // Worker clásico servido desde /public (ver hands-worker.js): corre la
-      // inferencia fuera del hilo principal. Clásico —no module— porque
-      // MediaPipe usa importScripts para su loader de WASM.
-      //
-      // BASE_URL, no un path absoluto de raíz: GitHub Pages sirve el proyecto
-      // bajo /web-ar-molecule-lab/ (vite.config.ts base), así que
-      // '/hands-worker.js' resolvía a la RAÍZ del dominio y daba 404 en
-      // producción — degradando en silencio al fallback síncrono (bloqueante)
-      // en cada frame, sin que ningún error visible lo delatara.
-      const worker = new Worker(`${import.meta.env.BASE_URL}hands-worker.js`);
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
-          () => { cleanup(); reject(new Error('hand worker init timed out (CDN/WASM colgado)')); },
-          WORKER_INIT_TIMEOUT_MS,
-        );
-        const onMsg = (e: MessageEvent) => {
-          if (!isWorkerToMainMessage(e.data)) return;
-          if (e.data.type === 'ready') { cleanup(); resolve(); }
-          else if (e.data.type === 'error') { cleanup(); reject(new Error(e.data.message)); }
-        };
-        const onErr = () => { cleanup(); reject(new Error('hand worker failed to start')); };
-        const cleanup = () => {
-          clearTimeout(timer);
-          worker.removeEventListener('message', onMsg);
-          worker.removeEventListener('error', onErr);
-        };
-        worker.addEventListener('message', onMsg);
-        worker.addEventListener('error', onErr);
-        this.postToWorker(worker, { type: 'init' });
-      }).catch((err) => {
-        // El timeout deja un worker a medio inicializar (o realmente colgado):
-        // no lo dejamos vivo, el catch externo va a intentar el fallback síncrono.
-        try { worker.terminate(); } catch { /* noop */ }
-        throw err;
-      });
-      // Recepción continua de resultados.
-      worker.addEventListener('message', (e: MessageEvent) => {
-        if (!isWorkerToMainMessage(e.data) || e.data.type !== 'result') return;
-        this._hands = e.data.hands;
-        this.busy = false;
-        this.resultCount++;
-      });
-      // Si el worker muere tras el init (OOM de WASM, crash del delegate GPU),
-      // no queremos que `busy` quede `true` para siempre y congele el tracking:
-      // lo marcamos muerto y dejamos de bombearle frames. pump() degrada a
-      // "no detecta" en vez de trabarse; intentamos un fallback síncrono.
-      worker.addEventListener('error', (e: ErrorEvent) => {
-        console.warn('Hand worker murió; intento fallback síncrono.', e.message);
-        this.handleWorkerLoss();
-      });
-      this.worker = worker;
+      this.worker = await this.startWorker(files, loading.signal);
+      this.workerDead = false;
     } catch (err) {
+      throwIfDisposed(loading.signal);
       console.warn('Hand worker no disponible; uso detección síncrona.', err);
-      await this.initSync();
+      await this.initSync(files);
     }
+    onProgress({ phase: 'ready' });
+  }
+
+  private startWorker(files: ModelFiles, signal: AbortSignal): Promise<Worker> {
+    // Created here and not before the download: if its script does not load, the `error`
+    // event fires only once, and nobody would be listening yet.
+    const worker = this.createWorker();
+    return new Promise<Worker>((resolve, reject) => {
+      const settle = () => {
+        clearTimeout(timer);
+        worker.removeEventListener('message', onMsg);
+        worker.removeEventListener('error', onErr);
+        signal.removeEventListener('abort', onAbort);
+      };
+      // Un arranque fallido deja un worker a medio inicializar (o realmente colgado):
+      // no lo dejamos vivo.
+      const fail = (reason: string) => {
+        settle();
+        worker.terminate();
+        reject(new Error(reason));
+      };
+      const onMsg = (e: MessageEvent) => {
+        if (!isWorkerToMainMessage(e.data)) return;
+        if (e.data.type === 'error') fail(e.data.message);
+        if (e.data.type !== 'ready') return;
+        settle();
+        this.listenToWorker(worker);
+        resolve(worker);
+      };
+      const onErr = (e: ErrorEvent) => fail(`hand worker failed to start: ${e.message ?? 'its script did not load'}`);
+      const onAbort = () => fail('disposed');
+      const timer = setTimeout(
+        () => fail(`hand worker did not start in ${WORKER_INIT_TIMEOUT_MS} ms`),
+        WORKER_INIT_TIMEOUT_MS,
+      );
+      worker.addEventListener('message', onMsg);
+      worker.addEventListener('error', onErr);
+      signal.addEventListener('abort', onAbort);
+      this.postToWorker(worker, { type: 'init', files });
+    });
+  }
+
+  private listenToWorker(worker: Worker): void {
+    // Recepción continua de resultados.
+    worker.addEventListener('message', (e: MessageEvent) => {
+      if (!isWorkerToMainMessage(e.data) || e.data.type !== 'result') return;
+      this._hands = e.data.hands;
+      this.busy = false;
+      this.resultCount++;
+    });
+    // Si el worker muere tras el init (OOM de WASM, crash del delegate GPU),
+    // no queremos que `busy` quede `true` para siempre y congele el tracking:
+    // lo marcamos muerto y dejamos de bombearle frames. pump() degrada a
+    // "no detecta" en vez de trabarse; intentamos un fallback síncrono.
+    worker.addEventListener('error', (e: ErrorEvent) => {
+      console.warn('Hand worker murió; intento fallback síncrono.', e.message);
+      this.handleWorkerLoss();
+    });
   }
 
   /**
@@ -167,16 +197,16 @@ export class HandTracker {
     if (w) { try { w.terminate(); } catch { /* noop */ } }
     // Re-init síncrono en background; si falla, quedamos sin tracking (mejor que
     // un freeze): el resto del juego (voz, render) sigue vivo.
-    this.initSync().catch((err) => console.warn('Fallback síncrono falló.', err));
+    if (!this.files) return;
+    this.initSync(this.files).catch((err) => console.warn('Fallback síncrono falló.', err));
   }
 
-  private async initSync(): Promise<void> {
-    const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-    this.syncLandmarker = await HandLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-      numHands: 2,
-      runningMode: 'VIDEO',
-    });
+  private async initSync(files: ModelFiles): Promise<void> {
+    try {
+      this.syncLandmarker = await this.createSyncLandmarker(files);
+    } catch (cause) {
+      throw new DetectorStartError('The hand detector did not start', { cause });
+    }
   }
 
   /**
@@ -248,12 +278,49 @@ export class HandTracker {
    * cuando la página se oculta, para no dejar un worker (y su WASM) colgando.
    */
   dispose(): void {
+    this.loading?.abort();
+    this.files = null;
     this.busy = false;
     const w = this.worker;
     this.worker = null;
     if (w) { try { w.terminate(); } catch { /* noop */ } }
     this.syncLandmarker = null;
   }
+}
+
+/**
+ * Worker clásico servido desde /public (ver hands-worker.js): corre la
+ * inferencia fuera del hilo principal. Clásico —no module— porque MediaPipe
+ * usa importScripts para su loader de WASM.
+ *
+ * BASE_URL, no un path absoluto de raíz: GitHub Pages sirve el proyecto
+ * bajo /web-ar-molecule-lab/ (vite.config.ts base), así que
+ * '/hands-worker.js' resolvía a la RAÍZ del dominio y daba 404 en
+ * producción — degradando en silencio al fallback síncrono (bloqueante)
+ * en cada frame, sin que ningún error visible lo delatara.
+ */
+function createHandsWorker(): Worker {
+  return new Worker(`${import.meta.env.BASE_URL}hands-worker.js`);
+}
+
+async function createSyncLandmarker(files: ModelFiles): Promise<HandLandmarker> {
+  // MediaPipe asks for its files by URL, so it gets URLs of the blobs.
+  const wasmLoaderPath = URL.createObjectURL(files.wasmLoader);
+  const wasmBinaryPath = URL.createObjectURL(files.wasmBinary);
+  const modelAssetPath = URL.createObjectURL(files.model);
+  try {
+    return await HandLandmarker.createFromOptions(
+      { wasmLoaderPath, wasmBinaryPath },
+      { baseOptions: { modelAssetPath, delegate: 'GPU' }, numHands: 2, runningMode: 'VIDEO' },
+    );
+  } finally {
+    [wasmLoaderPath, wasmBinaryPath, modelAssetPath].forEach((url) => URL.revokeObjectURL(url));
+  }
+}
+
+/** A disposed tracker must not start a detector that nobody would stop. */
+function throwIfDisposed(signal: AbortSignal): void {
+  if (signal.aborted) throw new DetectorStartError('The hand tracker was disposed while it loaded');
 }
 
 /** Índices de landmarks que usamos (solo la punta del índice por ahora). */

@@ -1,3 +1,4 @@
+import { readdirSync, statSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -45,7 +46,19 @@ function cspMeta(): Plugin {
   };
 }
 
+/**
+ * Size of the MediaPipe files that scripts/vendor-mediapipe.mjs copies to
+ * public/mediapipe/, by their path there. They are read from the installed package, so a
+ * new version cannot leave the loading percentage with old sizes.
+ */
+function mediapipeBytes(): Record<string, number> {
+  const root = new URL('./node_modules/@mediapipe/tasks-vision/', import.meta.url);
+  const paths = ['vision_bundle.mjs', ...readdirSync(new URL('wasm/', root)).map((name) => `wasm/${name}`)];
+  return Object.fromEntries(paths.map((path) => [path, statSync(new URL(path, root)).size]));
+}
+
 export default defineConfig({
+  define: { __MEDIAPIPE_BYTES__: JSON.stringify(mediapipeBytes()) },
   // GitHub Pages sirve el proyecto bajo /web-ar-molecule-lab/, no en la raíz del
   // dominio. Sin este base, los assets se referencian como /assets/... y dan 404.
   base: '/web-ar-molecule-lab/',

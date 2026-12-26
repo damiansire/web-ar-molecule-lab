@@ -7,29 +7,15 @@
  * "ModuleFactory not set"). El bundle ESM de MediaPipe se trae con import()
  * dinámico, que sí está permitido dentro de un classic worker.
  *
+ * The files of MediaPipe and the model arrive already downloaded in `init` (see
+ * `src/model-files.ts`), so this worker never waits for the network and the time limit
+ * it is given measures only its own start.
+ *
  * Protocolo: ver `src/hands-worker-protocol.ts` (fuente de verdad tipada; este
  * archivo es JS clásico y no puede importarla, pero DEBE mirrorear sus formas):
- *   main → worker: { type:'init' } | { type:'frame', bitmap, timestamp }
+ *   main → worker: { type:'init', files } | { type:'frame', bitmap, timestamp }
  *   worker → main: { type:'ready' } | { type:'error', message } | { type:'result', hands }
  */
-// Vendorizado desde npm a public/mediapipe/ (scripts/vendor-mediapipe.mjs) —
-// servido desde 'self'. Rutas RELATIVAS (sin "/" inicial) a propósito: este
-// script se sirve desde BASE_URL + 'hands-worker.js' (dev o GitHub Pages), y
-// una ruta relativa resuelve sola contra la ubicación real del worker sin
-// tener que conocer el base path (a diferencia del bug de path absoluto que
-// tenía `new Worker('/hands-worker.js')` en hands.ts — ver ahí el porqué).
-// BUNDLE_URL lleva "./" a propósito: import() dinámico exige que el
-// specifier sea una URL real (empiece con "/", "./" o "../"), a diferencia de
-// WASM_URL (un path que FilesetResolver resuelve internamente vía fetch/URL,
-// donde "pelado" sí funciona) — un path relativo sin prefijo tira
-// "Failed to resolve module specifier" (bare specifier, reservado a import maps).
-const BUNDLE_URL = './mediapipe/vision_bundle.mjs';
-const WASM_URL = 'mediapipe/wasm';
-// El modelo (.task) es un binario de datos ajeno al paquete npm — sigue en el
-// CDN de Google (ver vite.config.ts para el porqué de no vendorizarlo).
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-
 let landmarker = null;
 // detectForVideo exige timestamps estrictamente crecientes por instancia.
 let lastTs = 0;
@@ -38,17 +24,29 @@ self.onmessage = async (e) => {
   const msg = e.data;
 
   if (msg && msg.type === 'init') {
+    // MediaPipe asks for its files by URL, so it gets URLs of the blobs it was given.
+    const urls = [];
+    const urlOf = (file) => {
+      const url = URL.createObjectURL(file);
+      urls.push(url);
+      return url;
+    };
     try {
-      const { HandLandmarker, FilesetResolver } = await import(BUNDLE_URL);
-      const resolver = await FilesetResolver.forVisionTasks(WASM_URL);
-      landmarker = await HandLandmarker.createFromOptions(resolver, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-        numHands: 2,
-        runningMode: 'VIDEO',
-      });
+      const { bundle, wasmLoader, wasmBinary, model } = msg.files;
+      const { HandLandmarker } = await import(urlOf(bundle));
+      landmarker = await HandLandmarker.createFromOptions(
+        { wasmLoaderPath: urlOf(wasmLoader), wasmBinaryPath: urlOf(wasmBinary) },
+        {
+          baseOptions: { modelAssetPath: urlOf(model), delegate: 'GPU' },
+          numHands: 2,
+          runningMode: 'VIDEO',
+        },
+      );
       self.postMessage({ type: 'ready' });
     } catch (err) {
       self.postMessage({ type: 'error', message: String(err) });
+    } finally {
+      urls.forEach((url) => URL.revokeObjectURL(url));
     }
     return;
   }

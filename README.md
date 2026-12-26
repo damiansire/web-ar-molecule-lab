@@ -87,6 +87,10 @@ which never touches `getUserMedia`.
   are handed off as transferable `ImageBitmap`s over a typed message protocol
   (`src/hands-worker-protocol.ts`); see `docs/perf/hand-tracking-frame-budget.md` for the
   frame-budget breakdown.
+- **The hand detector is downloaded by the page itself** (`src/model-files.ts`), about 11 MB
+  the first time, and the start screen shows how far it is. A slow download has no time
+  limit: it only fails after 20 seconds without receiving anything. The 9 seconds the worker
+  has to start begin when the files have arrived.
 - **Voice** via the Web Speech API (optional; the game works fully with gestures alone). The
   recognizer locale follows the selected UI language (`es-ES` / `en-US` / `it-IT` / `pt-BR`).
 - **i18n** (`src/i18n.ts`): UI chrome and element/molecule names in Spanish, English, Italian

@@ -12,10 +12,12 @@
  * el cambio ahí.
  */
 import type { Hand } from './hands';
+import type { ModelFiles } from './model-files';
 
 /** main → worker */
 export type MainToWorkerMessage =
-  | { type: 'init' }
+  /** The files come down in the page (`model-files.ts`): the worker does not use the network. */
+  | { type: 'init'; files: ModelFiles }
   | { type: 'frame'; bitmap: ImageBitmap; timestamp: number };
 
 /** worker → main */

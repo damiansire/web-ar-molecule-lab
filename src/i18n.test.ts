@@ -20,8 +20,9 @@ describe('detectLang', () => {
 describe('catálogo de strings', () => {
   // Las claves que el código usa; si falta una traducción, t() devolvería undefined.
   const KEYS: UIKey[] = [
-    'title', 'lead', 'start', 'privacy', 'statusIdle', 'statusWarmup', 'statusReady',
-    'statusCam', 'statusErr', 'statusErrPermission', 'statusErrNoCamera', 'statusErrModel',
+    'title', 'lead', 'start', 'privacy', 'statusIdle', 'statusConnecting', 'statusDownload',
+    'statusWarmup', 'statusReady', 'statusCam', 'statusErr', 'statusErrPermission',
+    'statusErrNoCamera', 'statusErrModel', 'statusErrDetector',
     'cauldron', 'cauldronHint', 'mix', 'empty',
     'inventory', 'inventoryEmpty', 'voiceHint', 'emptyCauldron', 'noReaction',
     'emptied', 'freeHand', 'nothingInHand', 'handLeft', 'handRight', 'hands',
