@@ -604,8 +604,9 @@ button#start:disabled {
   inset: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
   justify-content: center;
+  padding-block: 1rem;
+  overflow-y: auto;
   background: rgba(5, 6, 10, 0.72);
   backdrop-filter: blur(3px);
   transition: opacity 0.25s ease;
@@ -616,8 +617,10 @@ button#start:disabled {
   pointer-events: none;
 }
 
+/* Centered with margins for the same reason as the start screen. */
 #consent .card {
   max-width: 30rem;
+  margin-block: auto;
 }
 
 #consent h2 {
@@ -647,4 +650,42 @@ button#start:disabled {
   border-radius: 0.75rem;
   color: #05060a;
   background: linear-gradient(135deg, #7dd3fc, #38bdf8);
+}
+
+/* Short screen: less padding, and the buttons side by side where there is width for both. */
+@media (max-height: 500px) {
+  #consent {
+    padding-block: 0.5rem;
+  }
+
+  #consent .card {
+    padding: 1rem 1.5rem;
+  }
+
+  #consent h2 {
+    margin-bottom: 0.5rem;
+  }
+
+  #consent p {
+    margin-bottom: 0.9rem;
+  }
+
+  #consentAccept {
+    padding-block: 0.65rem;
+  }
+
+  #consentDecline {
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 480px) {
+  .consent-actions {
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  #consentDecline {
+    margin-inline: 0;
+  }
 }
