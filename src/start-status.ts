@@ -21,10 +21,20 @@ export interface StartState {
   readonly openingCamera: boolean;
   /** `null` until someone shows interest in playing: nothing is downloaded before. */
   readonly detector: DetectorProgress | null;
-  readonly failure: UIKey | null;
+  /**
+   * Two failures and not one: the camera and the detector get ready at the same time, and
+   * what happens to one must not hide or clear what happened to the other.
+   */
+  readonly cameraFailure: UIKey | null;
+  readonly detectorFailure: UIKey | null;
 }
 
-export const IDLE_START: StartState = { openingCamera: false, detector: null, failure: null };
+export const IDLE_START: StartState = {
+  openingCamera: false,
+  detector: null,
+  cameraFailure: null,
+  detectorFailure: null,
+};
 
 export interface StartStatusView {
   readonly text: string;
@@ -34,11 +44,13 @@ export interface StartStatusView {
 }
 
 /**
- * A failure hides everything else, and the camera goes before the detector because the
- * browser may be waiting for an answer. The bar keeps showing the download meanwhile.
+ * A failure hides everything else. The camera goes before the detector, in failures because
+ * only the person can solve that one, and in progress because the browser may be waiting for
+ * an answer. The bar keeps showing the download meanwhile.
  */
 export function describeStart(state: StartState, lang: Lang): StartStatusView {
-  if (state.failure) return { text: t(lang, state.failure), isError: true, fraction: null };
+  const failure = state.cameraFailure ?? state.detectorFailure;
+  if (failure) return { text: t(lang, failure), isError: true, fraction: null };
   const detector = state.detector
     ? describeDetector(state.detector, lang)
     : { text: t(lang, 'statusIdle'), fraction: null };

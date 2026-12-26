@@ -32,13 +32,15 @@ describe('describeStart', () => {
     expect(start({ detector, openingCamera: false }).text).toBe('Downloading the hand detector: 30 %');
   });
 
-  it('a failure stays on screen even if the download goes on', () => {
+  it('a failure of the camera stays on screen even if the download goes on, or fails', () => {
     const detector: DetectorProgress = { phase: 'downloading', receivedBytes: 300, totalBytes: 1000 };
-    expect(start({ detector, failure: 'statusErrPermission' })).toEqual({
-      text: 'Camera permission denied. Allow access and reload.',
-      fraction: null,
-      isError: true,
-    });
+    const denied = { text: 'Camera permission denied. Allow access and reload.', fraction: null, isError: true };
+    expect(start({ detector, cameraFailure: 'statusErrPermission' })).toEqual(denied);
+    expect(start({ cameraFailure: 'statusErrPermission', detectorFailure: 'statusErrModel' })).toEqual(denied);
+  });
+
+  it('tells a failure of the detector', () => {
+    expect(start({ detectorFailure: 'statusErrDetector' })).toMatchObject({ isError: true, fraction: null });
   });
 
   it('writes the megabytes the way each language does', () => {

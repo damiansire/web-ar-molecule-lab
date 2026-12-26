@@ -23,8 +23,8 @@ import { VoiceRecognizer, resolveLang, type ProductLexEntry, type VoiceCommand }
 import { createInventory } from './inventory';
 import { t, LANGS, LANG_LABEL, LANG_FLAG_SVG, LANG_NAME, type Lang } from './i18n';
 import { Layout, tileUnder, inRect, type Rect } from './layout';
-import { startFailureKey } from './media-errors';
-import { describeStart, IDLE_START, type StartState } from './start-status';
+import { StartFlow } from './start-flow';
+import { describeStart } from './start-status';
 import { buildFocusSequence, nextFocusIndex, type ManualTarget } from './manual-control';
 import { hasConsent, grantConsent } from './privacy-consent';
 
@@ -92,16 +92,10 @@ resize();
 // Precarga del modelo (perezosa: recién en la primera intención del usuario)
 // ---------------------------------------------------------------------------
 const tracker = new HandTracker();
-let modelReady: Promise<void> | null = null;
-let startState: StartState = IDLE_START;
-
-function updateStart(change: Partial<StartState>) {
-  startState = { ...startState, ...change };
-  paintStart();
-}
+const startFlow = new StartFlow((onProgress) => tracker.init(onProgress), paintStart);
 
 function paintStart() {
-  const { text, isError, fraction } = describeStart(startState, lang);
+  const { text, isError, fraction } = describeStart(startFlow.state, lang);
   statusEl.textContent = text;
   statusEl.classList.toggle('error', isError);
   loadBarEl.style.visibility = fraction === null ? 'hidden' : 'visible';
@@ -110,24 +104,11 @@ function paintStart() {
   loadBarEl.setAttribute('aria-valuenow', String(Math.floor(fraction * 100)));
 }
 
-function preloadModel(): Promise<void> {
-  if (!modelReady) {
-    modelReady = tracker.init((detector) => updateStart({ detector }));
-    // Nobody may be waiting for it yet (it starts on hover), so the failure is told here.
-    // Forgetting it lets the next click try again.
-    modelReady.catch((err) => {
-      console.error(err);
-      modelReady = null;
-      updateStart({ detector: null, failure: startFailureKey(err) });
-    });
-  }
-  return modelReady;
-}
-
-// Disparadores de intención: el primero gana (preloadModel es idempotente).
-startBtn.addEventListener('pointerenter', preloadModel, { once: true });
-startBtn.addEventListener('pointerdown', preloadModel, { once: true });
-startBtn.addEventListener('focus', preloadModel, { once: true });
+// Disparadores de intención: el primero gana (preloadDetector es idempotente).
+const preloadDetector = () => startFlow.preloadDetector();
+startBtn.addEventListener('pointerenter', preloadDetector, { once: true });
+startBtn.addEventListener('pointerdown', preloadDetector, { once: true });
+startBtn.addEventListener('focus', preloadDetector, { once: true });
 
 // ---------------------------------------------------------------------------
 // Selector de idioma (overlay): cambia el HUD y el locale del reconocedor de voz
@@ -331,37 +312,33 @@ async function requestMedia(): Promise<MediaStream> {
   }
 }
 
+async function openCamera() {
+  const stream = await requestMedia();
+  camStream = stream;
+  // Solo el video alimenta el tracking; el track de audio (si lo hay) queda
+  // abierto únicamente para que el reconocimiento de voz reuse el permiso.
+  video.srcObject = stream;
+  await video.play();
+}
+
+function playWithHands() {
+  audioCtx = new AudioContext();
+  resetGame();
+  overlay.classList.add('hidden');
+  running = true;
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+
+  // Escucha de voz (el permiso de micrófono ya se pidió junto al de cámara).
+  voiceListening = startVoice();
+}
+
 async function start() {
   startBtn.disabled = true;
-  try {
-    const consented = await ensureConsent();
-    if (!consented) { startBtn.disabled = false; return; }
-    updateStart({ openingCamera: true, failure: null });
-    const stream = await requestMedia();
-    camStream = stream;
-    // Solo el video alimenta el tracking; el track de audio (si lo hay) queda
-    // abierto únicamente para que el reconocimiento de voz reuse el permiso.
-    video.srcObject = stream;
-    await video.play();
-
-    updateStart({ openingCamera: false });
-    await preloadModel();
-
-    audioCtx = new AudioContext();
-    resetGame();
-    overlay.classList.add('hidden');
-    running = true;
-    lastTime = performance.now();
-    requestAnimationFrame(loop);
-
-    // Escucha de voz (el permiso de micrófono ya se pidió junto al de cámara).
-    voiceListening = startVoice();
-  } catch (err) {
-    console.error(err);
-    stopCamera();
-    updateStart({ openingCamera: false, failure: startFailureKey(err) });
-    startBtn.disabled = false;
-  }
+  const playing = (await ensureConsent()) && (await startFlow.start(openCamera, playWithHands));
+  if (playing) return;
+  stopCamera();
+  startBtn.disabled = false;
 }
 
 /**
