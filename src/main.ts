@@ -17,7 +17,7 @@ import {
 } from './chemistry';
 import { HandTracker, resolveHandSlots, HAND_SLOTS, type Hand, type HandSlot } from './hands';
 import { ParticleSystem } from './particles';
-import { FloatingMolecules, floatingScale, floatingY } from './floating';
+import { FloatingMolecules, FORMULA_SIZE, FORMULA_Y, HALO_RADIUS, floatingScale, floatingY, moleculeScale } from './floating';
 import { HoldButton, type HandsAt } from './hold-button';
 import { fitText, type FittedText } from './fit-text';
 import { drawAtom, drawMolecule } from './structure';
@@ -850,7 +850,7 @@ function showInfo(m: Molecule, isNew: boolean) {
     <div class="info-card" style="--accent:${m.color}">
       <div class="info-head">
         <span class="info-formula">${m.formula}</span>
-        <span class="info-name">${localizedName(m, lang)}${isNew ? ' ✦' : ''}</span>
+        <span class="info-name">${localizedName(m, lang)}${isNew ? '&nbsp;✦' : ''}</span>
       </div>
       <p class="info-desc">${localizedDescription(m, lang)}</p>
       <div class="info-recipe">${recipeText(m.composition)}</div>
@@ -1089,22 +1089,22 @@ function drawFloating() {
     const scale = floatingScale(f);
     if (scale === 0) continue;
     ctx.beginPath();
-    ctx.arc(cx, cy, scale * 1.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, scale * HALO_RADIUS, 0, Math.PI * 2);
     ctx.fillStyle = f.molecule.color + '22';
     ctx.fill();
-    if (use3D) scene3d.molecule(cx, cy, scale, f.molecule, f.rot);
+    if (use3D) scene3d.molecule(cx, cy, moleculeScale(f), f.molecule, f.rot);
     else {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(f.rot);
-      drawMolecule(ctx, 0, 0, scale, f.molecule);
+      drawMolecule(ctx, 0, 0, moleculeScale(f), f.molecule);
       ctx.restore();
     }
     ctx.fillStyle = f.molecule.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = canvasFont(700, scale * 0.4);
-    ctx.fillText(f.molecule.formula, cx, cy + scale * 1.8);
+    ctx.font = canvasFont(700, scale * FORMULA_SIZE);
+    ctx.fillText(f.molecule.formula, cx, cy + scale * FORMULA_Y);
   }
 }
 
@@ -1293,7 +1293,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function roundRect(x: number, y: number, w: number, h: number, r: number) {
+function roundRect(x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.min(radius, w / 2, h / 2); // with a larger one, arcTo draws loops at the corners
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);

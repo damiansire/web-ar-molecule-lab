@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { ELEMENTS, type ElementSymbol, type Molecule } from './chemistry';
+import { BALL_RADIUS } from './structure';
 
 const TWO_PI = Math.PI * 2;
 
@@ -222,7 +223,7 @@ export class Scene3D {
       const p = world[i];
       const ball = this.ballPool.next();
       ball.position.set(p.x, p.y, p.z);
-      ball.scale.setScalar(el.radius * scale * 0.62);
+      ball.scale.setScalar(el.radius * scale * BALL_RADIUS);
       (ball.material as THREE.MeshStandardMaterial).color.set(el.color);
     }
   }

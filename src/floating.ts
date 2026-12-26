@@ -4,12 +4,21 @@
  */
 import type { Molecule } from './chemistry';
 import type { FloatingSlot } from './layout';
+import { moleculeReach } from './structure';
 
 const MAX_FLOATING = 10;
 const GROW_S = 0.4;
 
+// What goes around each molecule, relative to the scale of its room.
+export const HALO_RADIUS = 1.5;
+/** From the center of the halo to the middle of the formula. */
+export const FORMULA_Y = 1.8;
+export const FORMULA_SIZE = 0.4;
+
 export interface FloatingMolecule {
   readonly molecule: Molecule;
+  /** Under 1 for the ones that do not fit in their halo at the scale of the others. */
+  readonly fit: number;
   slot: FloatingSlot;
   /** Seconds since it could be seen. */
   age: number;
@@ -34,7 +43,8 @@ export class FloatingMolecules {
     const slot = this.slots.find((candidate) => this.items.every((item) => item.slot !== candidate));
     if (!slot) return;
     const rot = (Math.random() - 0.5) * 0.3;
-    this.items.push({ molecule, slot, age: 0, rot, rotVel: (Math.random() - 0.5) * 0.4 });
+    const fit = Math.min(1, HALO_RADIUS / moleculeReach(molecule));
+    this.items.push({ molecule, fit, slot, age: 0, rot, rotVel: (Math.random() - 0.5) * 0.4 });
   }
 
   clear(): void {
@@ -50,9 +60,14 @@ export class FloatingMolecules {
   }
 }
 
-/** It grows when it appears; 0 while it cannot be seen. */
+/** Of the halo and the formula. It grows when it appears; 0 while it cannot be seen. */
 export function floatingScale({ slot, age }: FloatingMolecule): number {
   return slot.scale * Math.min(1, age / GROW_S);
+}
+
+/** Of the molecule, which stays inside its halo while it turns. */
+export function moleculeScale(item: FloatingMolecule): number {
+  return floatingScale(item) * item.fit;
 }
 
 /** It sways a little, without leaving its room. */

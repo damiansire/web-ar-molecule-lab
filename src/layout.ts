@@ -29,11 +29,16 @@ const TILE_MAX = 116;
 const TILE_GAP = 0.24;
 /** Under this size an atom is hard to hold a fingertip on, so a tall screen uses two rows. */
 const TILE_COMFORTABLE = 56;
+/** The same for a screen that is not tall, which has less height to give. */
+const TILE_MIN = 44;
 const CELL_MAX = 64;
 const CELL_COMFORTABLE = 44;
+const CELL_MIN = 32;
 const BUTTON_GAP = 14;
 /** With less than this radius, a wide screen puts the buttons beside the cauldron. */
 const CAULDRON_COMFORTABLE = 100;
+/** With less height than this between atoms and shelf, not even a card fits over the cauldron. */
+const BAND_MIN = 250;
 const FLOATING = { w: 128, h: 148, centerY: 64, scale: 40 };
 
 interface Arrangement {
@@ -134,9 +139,11 @@ function arrange(width: number, height: number): Arrangement {
 function arrangeTiles(width: number, height: number, y: number): Tile[] {
   const sizeFor = (columns: number) => (width - 2 * EDGE) / (columns + (columns - 1) * TILE_GAP);
   const count = ELEMENT_ORDER.length;
-  const twoRows = height > width && sizeFor(count) < TILE_COMFORTABLE;
+  const inOneRow = Math.min(sizeFor(count), TILE_MAX, height * 0.18);
+  const inTwoRows = Math.min(sizeFor(Math.ceil(count / 2)), TILE_MAX, height * 0.125);
+  const twoRows = inOneRow < (height > width ? TILE_COMFORTABLE : TILE_MIN) && inTwoRows > inOneRow;
   const columns = twoRows ? Math.ceil(count / 2) : count;
-  const size = Math.max(0, Math.min(sizeFor(columns), TILE_MAX, height * 0.18));
+  const size = Math.max(0, twoRows ? inTwoRows : inOneRow);
   const step = size * (1 + TILE_GAP);
   return ELEMENT_ORDER.map((symbol, i) => {
     const row = Math.floor(i / columns);
@@ -147,14 +154,14 @@ function arrangeTiles(width: number, height: number, y: number): Tile[] {
 }
 
 function arrangeShelf(width: number, height: number): Rect[] {
-  const cellFor = (columns: number, gap: number) =>
-    Math.max(0, Math.min((width - 2 * EDGE - (columns - 1) * gap) / columns, CELL_MAX, height * 0.13));
-  const inOneRow = height <= width || cellFor(SHELF_MAX, 10) >= CELL_COMFORTABLE;
+  const cellFor = (columns: number, gap: number, maxHeight: number) =>
+    Math.max(0, Math.min((width - 2 * EDGE - (columns - 1) * gap) / columns, CELL_MAX, maxHeight));
+  const inOneRow = cellFor(SHELF_MAX, 10, height * 0.13) >= (height > width ? CELL_COMFORTABLE : CELL_MIN);
   const columns = inOneRow ? SHELF_MAX : SHELF_MAX / 2;
   // A short phone only has room for the last six.
   const rows = inOneRow || height < 700 ? 1 : 2;
   const gap = inOneRow ? 10 : 8;
-  const size = cellFor(columns, gap);
+  const size = cellFor(columns, gap, height * (inOneRow ? 0.13 : 0.115));
   const y = height - EDGE - rows * size - (rows - 1) * gap;
   return Array.from({ length: columns * rows }, (_, i) => ({
     x: EDGE + (i % columns) * (size + gap),
@@ -193,8 +200,9 @@ function arrangeCauldron(area: Rect, width: number, height: number): Middle {
     };
   }
 
-  // Phone on its side: there is no height for the buttons below, so they go on the left.
-  if (width > height) {
+  // Phone on its side or with its screen split in two: there is no height for the buttons
+  // below, so they go on the left.
+  if (width > height || area.h < BAND_MIN) {
     const r = Math.max(0, Math.min(area.h / 2, area.w * 0.15));
     const cy = area.y + area.h / 2;
     const h = Math.max(0, Math.min((area.h - BUTTON_GAP) / 2, 64));
