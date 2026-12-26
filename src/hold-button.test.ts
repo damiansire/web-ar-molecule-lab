@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HAND_LEFT_MS, HoldButton, type HandsAt } from './hold-button';
+import { HAND_LEFT_MS, HAND_LOST_MS, HoldButton, type HandsAt } from './hold-button';
 
 const HOLD_MS = 1800;
 const FRAME_MS = 20;
@@ -30,9 +30,22 @@ describe('HoldButton', () => {
   it.each(['elsewhere', 'unseen'] as const)('starts from zero if the hand leaves before the end (%s)', (away) => {
     const button = freeButton();
     run(button, 'button', HOLD_MS - FRAME_MS);
-    run(button, away, FRAME_MS);
+    run(button, away, HAND_LOST_MS + FRAME_MS);
     expect(button.progress).toBe(0);
     expect(run(button, 'button', HOLD_MS - FRAME_MS)).toBe(0);
+    expect(run(button, 'button', FRAME_MS)).toBe(1);
+  });
+
+  it.each(['elsewhere', 'unseen'] as const)('waits, without charging, while the hand is lost for some frames (%s)', (away) => {
+    const button = freeButton();
+    run(button, 'button', HOLD_MS / 2);
+    // More than once: the time lost does not add up.
+    for (let i = 0; i < 3; i++) {
+      run(button, away, HAND_LOST_MS);
+      expect(button.progress).toBeCloseTo(0.5 + (i * FRAME_MS) / HOLD_MS);
+      expect(run(button, 'button', FRAME_MS)).toBe(0);
+    }
+    expect(run(button, 'button', HOLD_MS / 2 - 4 * FRAME_MS)).toBe(0);
     expect(run(button, 'button', FRAME_MS)).toBe(1);
   });
 
