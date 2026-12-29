@@ -3,6 +3,7 @@
  * camera coordinates (0..1, not mirrored).
  */
 import type { Hand } from '../hands';
+import { follow as followPoint, LOST_WITHOUT_ANSWERS_MS, unit, type Direction, type PlaceFinder, type PlaceInView } from './place';
 
 const WRIST = 0;
 const INDEX_KNUCKLE = 5;
@@ -21,8 +22,6 @@ const DEPTH_TRUST = 0.5;
  */
 export const LOST_AFTER_MS = 300;
 const LOST_AFTER_ANSWERS = 2;
-/** With no answers at all, the hand is not where it was any more. */
-export const LOST_WITHOUT_ANSWERS_MS = 3000;
 /** A hand that shows up farther than this from where another was is a new one. */
 const NEW_HAND = 0.3;
 /** A hand that shows up is one that was lost a moment before, the closest, rather than a new one. */
@@ -40,27 +39,10 @@ const SPAN_STEADINESS = 0.3;
 /** How much of the way to what the detector says now, in each of its answers. */
 const TURN_STEADINESS = 0.5;
 
-// Smoothing: a still hand is steadied and a fast one is followed (one euro filter).
-const STEADY_HZ = 2.2;
-const HZ_PER_SPEED = 14;
-
-export interface PalmInView {
-  present: boolean;
-  /** The middle of the palm. */
-  x: number;
-  y: number;
+/** Its place is the middle of the palm, and its size goes from the wrist to the knuckles. */
+export interface PalmInView extends PlaceInView {
   /** From there to the tips of the fingers, in heights of the camera: how much it reaches out. */
   span: number;
-  /** Of the palm, in heights of the camera. */
-  size: number;
-  /** Which way the palm looks, as the person sees it in the mirror: x to the right, y up and z to them. */
-  readonly facing: Direction;
-}
-
-export interface Direction {
-  x: number;
-  y: number;
-  z: number;
 }
 
 interface Tracked extends PalmInView {
@@ -115,12 +97,7 @@ function facingOf(landmarks: Hand['landmarks'], cameraAspect: number): Direction
   return unit({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 }
 
-function unit({ x, y, z }: Direction): Direction | null {
-  const length = Math.hypot(x, y, z);
-  return length < 1e-6 ? null : { x: x / length, y: y / length, z: z / length };
-}
-
-export class Palms {
+export class Palms implements PlaceFinder {
   private readonly tracked: readonly [Tracked, Tracked] = [newPalm(), newPalm()];
   private inUse: Tracked | null = null;
 
@@ -168,7 +145,7 @@ export class Palms {
 
 function newPalm(): Tracked {
   return {
-    present: false, x: 0, y: 0, span: 0, size: 0, facing: { x: 0, y: 0, z: 1 },
+    present: false, x: 0, y: 0, holderY: 0, span: 0, size: 0, facing: { x: 0, y: 0, z: 1 },
     lastSeenMs: -Infinity, missedAnswers: 0,
   };
 }
@@ -193,10 +170,7 @@ function follow(palm: Tracked, reading: PalmReading | undefined, nowMs: number):
   }
   if (palm.present) {
     const seconds = Math.max(1e-3, (nowMs - palm.lastSeenMs) / 1000);
-    const speed = Math.hypot(reading.x - palm.x, reading.y - palm.y) / seconds;
-    const weight = 1 - Math.exp(-2 * Math.PI * (STEADY_HZ + HZ_PER_SPEED * speed) * seconds);
-    palm.x += (reading.x - palm.x) * weight;
-    palm.y += (reading.y - palm.y) * weight;
+    followPoint(palm, reading.x, reading.y, seconds);
     palm.span += (reading.span - palm.span) * SPAN_STEADINESS;
     palm.size += (reading.size - palm.size) * SPAN_STEADINESS;
     turn(palm.facing, reading.facing, TURN_STEADINESS);
@@ -207,6 +181,7 @@ function follow(palm: Tracked, reading: PalmReading | undefined, nowMs: number):
     palm.size = reading.size;
     turn(palm.facing, reading.facing, 1);
   }
+  palm.holderY = palm.y;
   palm.present = true;
   palm.lastSeenMs = nowMs;
   palm.missedAnswers = 0;

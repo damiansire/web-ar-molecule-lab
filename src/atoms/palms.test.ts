@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Hand } from '../hands';
 import { CLOSED, hand, OPEN, turnedHand } from './fake-hand';
-import { LOST_AFTER_MS, LOST_WITHOUT_ANSWERS_MS, Palms, PASSES_AFTER_MS } from './palms';
+import { LOST_AFTER_MS, Palms, PASSES_AFTER_MS } from './palms';
+import { LOST_WITHOUT_ANSWERS_MS } from './place';
 
 const FRAME_MS = 33;
 

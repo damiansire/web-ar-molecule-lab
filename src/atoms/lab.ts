@@ -22,6 +22,13 @@ export type GasFormula = 'O₂' | 'CO₂';
 export const SHOWN_S = 1;
 /** From the flame to the nearest atom: what a palm next to the candle has in it is near. */
 const NEAR_FLAME = 3;
+/**
+ * Over a head it has to go down: a low chair or a high camera would be enough to be near all the
+ * time. And the head has to be more or less over the candle, not lower than what the camera sees.
+ */
+const BESIDE_CANDLE = 3;
+/** About an eighth of what the camera sees, from top to bottom. */
+export const BEND = 1.2;
 /** What a gas takes from the hand to the flame. */
 export const GAS_TRAVEL_S = 0.45;
 
@@ -31,12 +38,19 @@ export class Lab {
   readonly hand: InHand;
   readonly candle: Candle;
   readonly water: Water;
+  /** What is made is over a head and not in a hand: the person bends down to bring it to the candle. */
+  isOverHead = false;
+  /** Where the head was at its highest since it has something: who sat down before that has not bent. */
+  private highestY = -Infinity;
   private readonly onEvent: (event: LabEvent) => void;
   private readonly gases: { readonly formula: GasFormula; leftS: number }[] = [];
 
   constructor(onEvent: (event: LabEvent) => void) {
     this.onEvent = onEvent;
-    this.hand = new InHand(onEvent);
+    this.hand = new InHand((event) => {
+      if (event.type === 'appeared' && event.body === this.hand.body) this.highestY = -Infinity;
+      onEvent(event);
+    });
     this.candle = new Candle((state) => onEvent({ type: 'candle', state }));
     this.water = new Water(() => this.candle.putOut());
   }
@@ -63,16 +77,24 @@ export class Lab {
     this.water.step(dt);
     this.candle.step(dt);
     this.moveGases(dt);
+    const { palm } = this.hand;
+    if (palm.present) this.highestY = Math.max(this.highestY, palm.holderY);
     const { body } = this.hand;
     if (body && this.canAct(body)) this.act(body);
   }
 
-  private canAct({ molecule, sinceBond, atoms }: Body): boolean {
+  private canAct(body: Body): boolean {
+    const { molecule, sinceBond } = body;
     if (!molecule || sinceBond < SHOWN_S) return false;
     if (molecule.formula === WATER) return true;
     if (!isGas(molecule.formula) || this.candle.state === 'out') return false;
-    return atoms.some(({ position }) =>
-      Math.hypot(position.x - CANDLE.x, position.y - CANDLE.flameY) < NEAR_FLAME);
+    return this.isOverHead ? this.isBentToFlame() : body.atoms.some(({ position }) => toFlame(position) < NEAR_FLAME);
+  }
+
+  /** By where the head is and not by its atoms: which of them is lower is a matter of luck. */
+  private isBentToFlame(): boolean {
+    const { position, holderY } = this.hand.palm;
+    return Math.abs(position.x - CANDLE.x) < BESIDE_CANDLE && this.highestY - holderY > BEND;
   }
 
   private act(body: Body): void {
@@ -95,6 +117,10 @@ export class Lab {
     if (this.gases.shift()?.formula === 'O₂') this.candle.feed();
     else this.candle.putOut();
   }
+}
+
+function toFlame({ x, y }: Vector3): number {
+  return Math.hypot(x - CANDLE.x, y - CANDLE.flameY);
 }
 
 export function isGas(formula: string): formula is GasFormula {

@@ -62,6 +62,8 @@ A second page, `/atoms/`, tries another way to play, without the cauldron. You s
 periodic table and a lit candle.
 
 - **Hold out your hand and name an atom:** hydrogen, oxygen or carbon. It appears in your palm.
+- **Or play with your head:** you choose at the start. The atoms appear over it, and you bend down to
+  bring a gas to the candle.
 - **Name another one and it bonds** with what you already have, using all the bonds that both have
   free: two oxygens end up with a double bond. Every atom shows the ones it has left.
 - **When no bond is free the molecule is finished,** and three of them do something: water falls
@@ -74,8 +76,8 @@ periodic table and a lit candle.
 The video stays on your computer. The voice goes through the speech recognition of the browser, which
 may send the audio to its company. It works in Chrome; Edge 159 returned empty text in our test, and
 then the page says so. It is made for a computer; phones have not been looked at yet. The code is in
-`src/atoms/`: `lab.ts` is the whole experiment without a screen, `palms.ts` finds the hand,
-`listener.ts` hears the names, and `view/` draws it all.
+`src/atoms/`: `lab.ts` is the whole experiment without a screen, `palms.ts` finds the hand, `head.ts`
+the place over the head, `listener.ts` hears the names, and `view/` draws it all.
 
 ## Chemistry
 

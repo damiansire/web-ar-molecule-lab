@@ -1,6 +1,8 @@
 /** What a person reads on this page. The names of atoms and molecules come from `chemistry.ts`. */
 import { resolveLang } from '../voice';
+import type { UIKey } from '../i18n';
 import type { Hearing } from './listener';
+import type { PlayWith } from './place';
 
 export const PAGE_LANGS = ['es', 'en'] as const;
 export type PageLang = (typeof PAGE_LANGS)[number];
@@ -8,7 +10,10 @@ export const LANG_NAMES: Readonly<Record<PageLang, string>> = { es: 'Español', 
 
 export interface PageTexts {
   readonly title: string;
-  readonly lead: string;
+  readonly lead: Readonly<Record<PlayWith, string>>;
+  /** Before the names of what to play with. */
+  readonly playWith: string;
+  readonly playWithNames: Readonly<Record<PlayWith, string>>;
   readonly start: string;
   readonly mouse: string;
   readonly privacy: string;
@@ -17,6 +22,7 @@ export interface PageTexts {
   readonly reset: string;
   readonly table: string;
   readonly cameraLost: string;
+  readonly detectorLost: string;
   readonly noWebGL: string;
   readonly hearing: Readonly<Record<Exclude<Hearing, 'off'>, string>>;
   readonly hints: Readonly<Record<
@@ -24,12 +30,20 @@ export interface PageTexts {
     | 'notUnderstood',
     string
   >>;
+  /** What is said in another way to who plays with the head. */
+  readonly headHints: Partial<PageTexts['hints']>;
+  readonly headStart: Partial<Record<UIKey, string>>;
 }
 
 export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
   es: {
     title: 'Laboratorio de moléculas',
-    lead: 'Estirá la mano, decí un átomo y aparece ahí.',
+    lead: {
+      hand: 'Estirá la mano, decí un átomo y aparece ahí.',
+      head: 'Decí un átomo y aparece sobre tu cabeza.',
+    },
+    playWith: 'Jugar con',
+    playWithNames: { hand: 'La mano', head: 'La cabeza' },
     start: 'Activar la cámara y el micrófono',
     mouse: 'Sin cámara, con el mouse',
     privacy: 'El video no sale de tu computadora. Tu voz la entiende el navegador, y para eso puede mandar el audio a su empresa: Google en Chrome, Microsoft en Edge.',
@@ -37,6 +51,7 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
     reset: 'Empezar de nuevo',
     table: 'Tabla periódica',
     cameraLost: 'Se cortó la cámara. Recargá la página para volver a usarla, o seguí con el mouse.',
+    detectorLost: 'Dejé de verte. Recargá la página para volver a empezar, o seguí con el mouse.',
     noWebGL: 'Este navegador no puede dibujar en 3D. Probá con otro, o activá la aceleración por hardware.',
     hearing: {
       listening: 'Te escucho en español',
@@ -56,10 +71,24 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
       // Whoever needs the second half does not speak this language.
       notUnderstood: 'No reconozco ningún átomo. Do you speak English? Press EN',
     },
+    headHints: {
+      showHand: 'Ponete frente a la cámara',
+      gas: 'Agachate y acercalo a la vela',
+    },
+    headStart: {
+      statusDownload: 'Descargando el detector de caras',
+      statusErrModel: 'No se pudo descargar el detector de caras. Revisá tu conexión y probá de nuevo.',
+      statusErrDetector: 'El detector de caras no arrancó. Cerrá otras pestañas o programas y probá de nuevo.',
+    },
   },
   en: {
     title: 'Molecule Lab',
-    lead: 'Hold out your hand, say an atom and it appears there.',
+    lead: {
+      hand: 'Hold out your hand, say an atom and it appears there.',
+      head: 'Say an atom and it appears over your head.',
+    },
+    playWith: 'Play with',
+    playWithNames: { hand: 'My hand', head: 'My head' },
     start: 'Turn on the camera and the microphone',
     mouse: 'No camera, use the mouse',
     privacy: 'The video never leaves your computer. Your browser understands your voice, and to do so it may send the audio to its company: Google in Chrome, Microsoft in Edge.',
@@ -67,6 +96,7 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
     reset: 'Start over',
     table: 'Periodic table',
     cameraLost: 'The camera stopped. Reload the page to use it again, or go on with the mouse.',
+    detectorLost: 'I cannot see you any more. Reload the page to start again, or go on with the mouse.',
     noWebGL: 'This browser cannot draw in 3D. Try another one, or turn on hardware acceleration.',
     hearing: {
       listening: 'I am listening in English',
@@ -84,6 +114,15 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
       notYet: 'For now there are hydrogen, oxygen and carbon',
       cannotHear: 'I cannot hear you. Check the microphone, or press the atoms in the table',
       notUnderstood: 'I do not catch any atom. ¿Hablás en español? Tocá ES',
+    },
+    headHints: {
+      showHand: 'Stand in front of the camera',
+      gas: 'Bend down and bring it close to the candle',
+    },
+    headStart: {
+      statusDownload: 'Downloading the face detector',
+      statusErrModel: "Couldn't download the face detector. Check your connection and try again.",
+      statusErrDetector: "The face detector didn't start. Close other tabs or programs and try again.",
     },
   },
 };

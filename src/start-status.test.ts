@@ -39,6 +39,14 @@ describe('describeStart', () => {
     expect(start({ cameraFailure: 'statusErrPermission', detectorFailure: 'statusErrModel' })).toEqual(denied);
   });
 
+  it('says it with other words when the detector is another one, and the rest stays the same', () => {
+    const instead = { statusDownload: 'Downloading the face detector', statusErrDetector: 'No face detector' };
+    const say = (state: Partial<StartState>) => describeStart({ ...IDLE_START, ...state }, 'en', instead).text;
+    expect(say({ detector: { phase: 'downloading', receivedBytes: 1, totalBytes: 2 } })).toBe('Downloading the face detector: 50 %');
+    expect(say({ detectorFailure: 'statusErrDetector' })).toBe('No face detector');
+    expect(say({ detector: { phase: 'starting' } })).toBe('Warming up the model…');
+  });
+
   it('tells a failure of the detector', () => {
     expect(start({ detectorFailure: 'statusErrDetector' })).toMatchObject({ isError: true, fraction: null });
   });

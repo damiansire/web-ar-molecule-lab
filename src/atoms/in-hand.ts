@@ -1,6 +1,7 @@
 /**
  * What the person makes in the palm of the hand, one atom at a time: they name it, it appears
- * there and it bonds with what is already there. No DOM and no drawing.
+ * there and it bonds with what is already there. No DOM and no drawing. Who plays with the head
+ * has the palm over it: from here on it is the same.
  */
 import { Vector3 } from 'three';
 import {
@@ -13,6 +14,8 @@ export interface Palm {
   readonly position: Vector3;
   /** Whether there is a hand. Without one, what it had stays where it was last seen. */
   present: boolean;
+  /** How high whoever has it is: the hand, or the head that has it over it. */
+  holderY: number;
   /** From the wrist to the knuckles, more or less. */
   size: number;
   /** Which way it looks, of length 1. The palm and the back count as the same. */
@@ -64,7 +67,7 @@ const _mean = /*@__PURE__*/ new Vector3();
 
 export class InHand {
   readonly palm: Palm = {
-    position: new Vector3(), present: false, size: USUAL_SIZE, facing: new Vector3(0, 0, 1),
+    position: new Vector3(), present: false, holderY: 0, size: USUAL_SIZE, facing: new Vector3(0, 0, 1),
   };
   /** Everything there is to see: what is in the hand, what comes to it and what leaves it. */
   readonly bodies: Body[] = [];

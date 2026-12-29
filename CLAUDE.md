@@ -88,7 +88,8 @@ contra ella es una verificación, no el evento principal.
   se engancha. No comparte estado con el juego; reusa el seguimiento de manos (`hands.ts`), el
   arranque (`start-flow.ts`), los nombres que se dicen (`voice.ts`) y el catálogo de moléculas
   (`chemistry.ts`). La lógica (`lab.ts` hacia abajo) no conoce el DOM ni el
-  dibujo, y ahí van los tests.
+  dibujo, y ahí van los tests. También se puede jugar con la cabeza: `face-tracker.ts`, `head.ts` y
+  `public/face-worker.js` son solo de esta página y se pueden sacar sin tocar el juego.
 
 ## Estado conocido
 
