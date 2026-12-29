@@ -26,7 +26,7 @@ const RING_TILT = 0.4;
 export const HEAD_LOST_AFTER_MS = 500;
 
 export class Head implements PlaceFinder {
-  private readonly place: PlaceInView = { present: false, x: 0, y: 0, size: 0, holderY: 0, facing: { x: 0, y: 1, z: 0 } };
+  private readonly place: PlaceInView = { present: false, x: 0, y: 0, size: 0, holderY: 0, facing: { x: 0, y: 1, z: 0 }, fingers: { x: 0, y: 0, z: 0 }, sighting: 0 };
   private lastSeenMs = -Infinity;
   /** How far over the eyes it is now, in distances from the mouth to the eyes. */
   private overTheEyes = OVER_THE_EYES;

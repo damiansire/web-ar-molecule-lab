@@ -8,7 +8,9 @@ const stage = stageFor(1600, 900, USUAL_CAMERA_ASPECT);
 const video = {} as HTMLVideoElement;
 
 function fakeSight(x: number, holderY = 0.5) {
-  const place: PlaceInView = { present: true, x, y: 0.5, holderY, size: 0.2, facing: { x: 0, y: 0, z: 1 } };
+  const place: PlaceInView = {
+    present: true, x, y: 0.5, holderY, size: 0.2, facing: { x: 0, y: 0, z: 1 }, fingers: { x: 0, y: 0, z: 0 }, sighting: 1,
+  };
   const detector = { init: vi.fn(async () => {}), pump: vi.fn(), dispose: vi.fn(), resultCount: 0 };
   return { detector, update: vi.fn(), forget: vi.fn(), finder: { forgetLost: vi.fn(), pick: () => place } };
 }
