@@ -1,9 +1,7 @@
 name: CI
 
-# Gate real de la suite: typecheck + tests en cada push y PR, a cualquier rama.
-# deploy.yml corre `verify` solo en push a master (antes de publicar); este
-# workflow cierra el hueco de las PRs y las ramas de trabajo, que nunca
-# ejercitaban los tests.
+# Types, tests and the production build, on every push and pull request of any branch. deploy.yml
+# runs the same on master, before it publishes: here it is known before the merge.
 on:
   push:
   pull_request:
@@ -21,7 +19,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # `verify` = tsc --noEmit && vitest run (el mismo gate que corre local).
+      # `verify` = tsc --noEmit && vitest run.
       # No necesita el vendoreo de MediaPipe: tsc tipa desde node_modules y
       # los tests no leen public/mediapipe/. Si el job falla, falla el check.
       - run: npm run verify
+      - run: npm run build
