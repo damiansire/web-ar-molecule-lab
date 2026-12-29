@@ -129,7 +129,7 @@ button:focus-visible {
   z-index: 4;
 }
 
-.langs {
+.options {
   display: inline-flex;
   gap: 0.2rem;
   padding: 0.25rem;
@@ -138,7 +138,7 @@ button:focus-visible {
   background: var(--glass);
 }
 
-.langs button {
+.options button {
   width: auto;
   padding: 0.35rem 0.75rem;
   border: 0;
@@ -149,9 +149,14 @@ button:focus-visible {
   font-weight: 650;
 }
 
-.langs button[aria-pressed='true'] {
+.options button[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.16);
   color: var(--ink);
+}
+
+.options button:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 #langs {
@@ -180,7 +185,7 @@ button:focus-visible {
 }
 
 #reset:hover,
-.langs button:hover {
+.options button:hover {
   background: rgba(255, 255, 255, 0.2);
 }
 
@@ -352,20 +357,24 @@ h1 {
   font-size: 1.1rem;
 }
 
-#speak {
+.choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
-  margin: 0 0 1.3rem;
+  margin: 0 0 0.7rem;
 }
 
-#start-langs button {
+.choice + button {
+  margin-top: 1.3rem;
+}
+
+.choice button {
   font-size: 1rem;
 }
 
-#start-langs button[aria-pressed='true'] {
+.choice button[aria-pressed='true'] {
   background: var(--flame);
   color: #221405;
 }

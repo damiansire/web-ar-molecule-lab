@@ -3,7 +3,7 @@ import type { Body, RoomAtom } from './body';
 import type { AtomSymbol } from './bonding';
 import { FED_S, RELIGHT_S } from './candle';
 import { WAITS_FOR_HAND_S } from './in-hand';
-import { GAS_TRAVEL_S, Lab, SHOWN_S, type LabEvent } from './lab';
+import { BEND, GAS_TRAVEL_S, Lab, SHOWN_S, type LabEvent } from './lab';
 import { CANDLE } from './stage';
 import { IN_HAND_S } from './water';
 
@@ -33,6 +33,7 @@ function wait(seconds: number): void {
 
 function holdOut(at: { x: number; y: number }): void {
   lab.hand.palm.position.set(at.x, at.y, 0);
+  lab.hand.palm.holderY = at.y;
   lab.hand.palm.present = true;
 }
 
@@ -296,6 +297,85 @@ describe('what each molecule does', () => {
     say('C', 'O', 'O');
     wait(SHOWN_S + GAS_TRAVEL_S);
     expect(lab.candle.state).toBe('out');
+  });
+
+  // Over the candle: a person of a usual height, and one with a low chair or a high camera.
+  it.each([3, 1.2])('over a head at %d a gas waits until it bends down', (y) => {
+    lab.isOverHead = true;
+    // However the molecule turned: the lowest of its atoms is not a reason.
+    for (let turn = 0; turn < 12; turn++) {
+      lab.reset();
+      holdOut({ x: 0, y });
+      say('C', 'O', 'O');
+      wait(SHOWN_S * 3);
+      expect(lab.candle.state).toBe('burning');
+      expect(inHand().molecule?.formula).toBe('CO₂');
+      moveTo({ x: 0, y: Math.min(y - BEND * 1.1, CANDLE.flameY + 4) });
+      wait(GAS_TRAVEL_S + 0.1);
+      expect(lab.candle.state).toBe('out');
+    }
+  });
+
+  it('over a head that was already bent when it was made, it does not have to go up first', () => {
+    lab.isOverHead = true;
+    holdOut({ x: 0, y: 3 });
+    say('C', 'O');
+    moveTo({ x: 0, y: 1 });
+    wait(5);
+    say('O');
+    wait(SHOWN_S + GAS_TRAVEL_S);
+    expect(lab.candle.state).toBe('out');
+  });
+
+  it.each([
+    ['sat down just before', () => {}],
+    ['starts over', () => lab.reset()],
+    ['came in after somebody taller', () => {
+      // The palm stays where it was seen last.
+      holdOut({ x: 0, y: 3 });
+      lab.hand.palm.present = false;
+      wait(1);
+      holdOut({ x: 0, y: 1 });
+    }],
+  ])('who %s is not bent', (_, happens) => {
+    lab.isOverHead = true;
+    holdOut({ x: 0, y: 3 });
+    wait(1);
+    moveTo({ x: 0, y: 1 });
+    happens();
+    say('C', 'O', 'O');
+    wait(SHOWN_S * 3);
+    expect(count('gas')).toBe(0);
+  });
+
+  it('who comes in low, with nobody there before, is not bent', () => {
+    lab.isOverHead = true;
+    wait(1);
+    holdOut({ x: 0, y: -1.5 });
+    say('O', 'O');
+    wait(SHOWN_S * 3);
+    expect(count('gas')).toBe(0);
+  });
+
+  it('over a head that was lost, where it was seen last does not count as standing up', () => {
+    lab.isOverHead = true;
+    holdOut({ x: 0, y: 0 });
+    say('O', 'O');
+    lab.hand.palm.present = false;
+    lab.hand.palm.holderY = 3;
+    wait(0.5);
+    holdOut({ x: 0, y: 0 });
+    wait(SHOWN_S * 2);
+    expect(count('gas')).toBe(0);
+  });
+
+  it('over a head that is not by the candle, bending down is not enough', () => {
+    lab.isOverHead = true;
+    holdOut({ x: 5, y: 3 });
+    say('O', 'O');
+    moveTo({ x: 5, y: 0 });
+    wait(SHOWN_S * 2);
+    expect(count('gas')).toBe(0);
   });
 
   it('carbon dioxide puts it out', () => {

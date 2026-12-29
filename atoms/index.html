@@ -26,13 +26,14 @@
       </p>
     </aside>
     <button id="reset" type="button">Start over</button>
-    <div id="langs" class="langs" role="group" aria-label="Language / Idioma"></div>
+    <div id="langs" class="options" role="group" aria-label="Language / Idioma"></div>
 
     <section id="start" aria-labelledby="title">
       <div class="card">
         <h1 id="title">Molecule Lab</h1>
         <p id="lead">Hold out your hand, say an atom and it appears there.</p>
-        <p id="speak"><span id="speak-in">I will speak</span> <span id="start-langs" class="langs" role="group" aria-labelledby="speak-in"></span></p>
+        <p class="choice"><span id="play-with">Play with</span> <span id="start-with" class="options" role="group" aria-labelledby="play-with"></span></p>
+        <p class="choice"><span id="speak-in">I will speak</span> <span id="start-langs" class="options" role="group" aria-labelledby="speak-in"></span></p>
         <button id="start-camera" type="button">Turn on the camera and the microphone</button>
         <button id="start-mouse" type="button">No camera, use the mouse</button>
         <progress id="progress" max="1" value="0" hidden></progress>

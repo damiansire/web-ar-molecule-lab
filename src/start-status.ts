@@ -48,23 +48,30 @@ export interface StartStatusView {
  * only the person can solve that one, and in progress because the browser may be waiting for
  * an answer. The bar keeps showing the download meanwhile.
  */
-export function describeStart(state: StartState, lang: Lang): StartStatusView {
+export function describeStart(
+  state: StartState,
+  lang: Lang,
+  /** For a detector that is not the one of the hands. */
+  instead: Partial<Record<UIKey, string>> = {},
+): StartStatusView {
+  const say = (key: UIKey) => instead[key] ?? t(lang, key);
   const failure = state.cameraFailure ?? state.detectorFailure;
-  if (failure) return { text: t(lang, failure), isError: true, fraction: null };
+  if (failure) return { text: say(failure), isError: true, fraction: null };
   const detector = state.detector
-    ? describeDetector(state.detector, lang)
-    : { text: t(lang, 'statusIdle'), fraction: null };
-  const text = state.openingCamera ? t(lang, 'statusCam') : detector.text;
+    ? describeDetector(state.detector, lang, say)
+    : { text: say('statusIdle'), fraction: null };
+  const text = state.openingCamera ? say('statusCam') : detector.text;
   return { text, isError: false, fraction: detector.fraction };
 }
 
 function describeDetector(
   progress: DetectorProgress,
   lang: Lang,
+  say: (key: UIKey) => string,
 ): { text: string; fraction: number | null } {
   switch (progress.phase) {
     case 'connecting':
-      return { text: t(lang, 'statusConnecting'), fraction: 0 };
+      return { text: say('statusConnecting'), fraction: 0 };
     case 'downloading': {
       const { receivedBytes, totalBytes } = progress;
       if (!totalBytes) {
@@ -72,16 +79,16 @@ function describeDetector(
           minimumFractionDigits: 1,
           maximumFractionDigits: 1,
         });
-        return { text: `${t(lang, 'statusDownload')}: ${megabytes} MB`, fraction: null };
+        return { text: `${say('statusDownload')}: ${megabytes} MB`, fraction: null };
       }
       const fraction = receivedBytes / totalBytes;
       // Rounded down: 99.9% is not finished.
-      return { text: `${t(lang, 'statusDownload')}: ${Math.floor(fraction * 100)} %`, fraction };
+      return { text: `${say('statusDownload')}: ${Math.floor(fraction * 100)} %`, fraction };
     }
     case 'starting':
-      return { text: t(lang, 'statusWarmup'), fraction: 1 };
+      return { text: say('statusWarmup'), fraction: 1 };
     case 'ready':
-      return { text: t(lang, 'statusReady'), fraction: null };
+      return { text: say('statusReady'), fraction: null };
     default: {
       const unhandled: never = progress;
       throw new Error(`Detector phase without a text: ${JSON.stringify(unhandled)}`);
