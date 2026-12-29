@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hand } from '../hands';
 import type { AtomSymbol } from './bonding';
-import { hand } from './fake-hand';
+import { flatHand, hand } from './fake-hand';
 import { followHand } from './follow-hand';
 import { Lab, SHOWN_S } from './lab';
 import { Palms } from './palms';
@@ -47,6 +47,35 @@ describe('followHand', () => {
     say(['H', 'H'], [working, moreOpen]);
     watch(SHOWN_S + IN_HAND_S + 0.6, [working, moreOpen]);
     expect(lab.candle.state).toBe('out');
+  });
+
+  describe('a hand that holds water and is lost for a moment', () => {
+    const LOST_S = 0.6;
+    const water = () => (lab.water.isInHand ? lab.water.bowl.volume : 0);
+
+    beforeEach(() => {
+      const palmUp = [flatHand(0.3, 0.4, 0)];
+      say(['O', 'H', 'H'], palmUp);
+      watch(SHOWN_S + IN_HAND_S, palmUp);
+      expect(water()).toBeCloseTo(1);
+      watch(LOST_S, []);
+    });
+
+    it('drops it if it comes back turned over', () => {
+      watch(1, [flatHand(0.32, 0.42, 180)]);
+      expect(water()).toBe(0);
+    });
+
+    it('still has it if it comes back as it was, also if the first answer is wrong', () => {
+      watch(FRAME_S, [flatHand(0.3, 0.4, 180)]);
+      watch(0.6, [flatHand(0.3, 0.4, 0)]);
+      expect(water()).toBeGreaterThan(0.9);
+    });
+
+    it('gives it to one that shows up somewhere else, whichever hand it is', () => {
+      watch(1, [flatHand(0.75, 0.4, 180)]);
+      expect(water()).toBeGreaterThan(0.4);
+    });
   });
 
   it('once the water fell, the atoms go to the hand that reaches out more', () => {

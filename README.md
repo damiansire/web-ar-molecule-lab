@@ -66,9 +66,10 @@ periodic table and a lit candle.
   it. The atoms appear over it, and you bend down to bring a gas to the candle.
 - **Name another one and it bonds** with what you already have, using all the bonds that both have
   free: two oxygens end up with a double bond. Every atom shows the ones it has left.
-- **When no bond is free the molecule is finished,** and three of them do something: water falls
-  from your hand and puts out the candle under it, oxygen makes the flame grow, and carbon dioxide
-  puts it out. The candle lights itself again after a few seconds.
+- **When no bond is free the molecule is finished,** and three of them do something: water rests
+  in a flat palm and pours over its lowest side when you tilt your hand, and on the candle it puts it
+  out; oxygen makes the flame grow, and carbon dioxide puts it out. The candle lights itself again
+  after a few seconds.
 - **It asks in which language you will speak,** Spanish or English: the browser only understands the
   one it expects. A name that it almost got right counts too. The next time, one press is enough.
 - **No voice?** Press the atoms in the table. **No camera?** Drag what you made with the mouse.

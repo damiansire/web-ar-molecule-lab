@@ -23,3 +23,21 @@ export function turnedHand(x: number, y: number, degrees: number): Hand {
   Object.assign(landmarks[17], across(0.06));
   return { handedness, landmarks };
 }
+
+/**
+ * An open hand that lies flat, turned on its fingers: with 0 the palm looks up, with 90 to the
+ * camera and with 180 to the floor. In points, the other hand with its palm up is the same as this
+ * one with 180.
+ */
+export function flatHand(x: number, y: number, degrees: number): Hand {
+  const angle = (degrees * Math.PI) / 180;
+  const at = (along: number, across = 0) => ({
+    x: x + along, y: y - across * Math.sin(angle), z: across * Math.cos(angle), visibility: 0,
+  });
+  const landmarks = Array.from({ length: 21 }, () => at(0.05));
+  landmarks[0] = at(-0.075);
+  landmarks[5] = at(0.05, 0.06);
+  landmarks[17] = at(0.05, -0.06);
+  for (const tip of [4, 8, 12, 16, 20]) landmarks[tip] = at(0.15);
+  return { handedness: 'Left', landmarks };
+}

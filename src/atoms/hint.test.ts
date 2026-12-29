@@ -27,6 +27,17 @@ describe('Hint', () => {
     expect(hint.current).toBeNull();
   });
 
+  it('says how to pour only to who holds water, until they do it once', () => {
+    hint.learn(APPEARED);
+    hint.learn(BONDED);
+    hint.holdsWater = true;
+    expect(hint.current).toBe('tilt');
+    hint.learn({ type: 'spilled', wasTilted: false });
+    expect(hint.current).toBe('tilt');
+    hint.learn({ type: 'spilled', wasTilted: true });
+    expect(hint.current).toBeNull();
+  });
+
   it('asks for the hand again only if an atom is waiting for it', () => {
     hint.learn(APPEARED);
     hint.learn(BONDED);

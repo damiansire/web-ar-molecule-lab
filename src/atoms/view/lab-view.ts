@@ -65,7 +65,7 @@ export class LabView {
   private time = 0;
 
   /** Throws if the browser has no WebGL. */
-  constructor(canvas: HTMLCanvasElement, lab: Lab) {
+  constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = NeutralToneMapping;
@@ -81,7 +81,7 @@ export class LabView {
 
     this.atoms = new AtomsView(this.scene, this.camera.position);
     this.candle = new CandleView(this.scene);
-    this.water = new WaterView(this.scene, lab.water.drops.length);
+    this.water = new WaterView(this.scene, this.renderer);
     this.puffs = new Puffs(this.scene);
     this.scene.add(this.palmRing);
   }
@@ -91,6 +91,7 @@ export class LabView {
     this.renderer.setSize(stage.width, stage.height, false);
     this.camera.aspect = stage.width / stage.height;
     this.camera.updateProjectionMatrix();
+    this.water.resize(stage, this.renderer.getPixelRatio());
     this.puffs.resize((stage.height * this.renderer.getPixelRatio()) / ROOM_HEIGHT);
   }
 
@@ -116,7 +117,8 @@ export class LabView {
       case 'appeared':
         this.puffs.burst(SPARK, centreOf(event.body, _spot), 16, 4);
         break;
-      case 'poured':
+      case 'becameWater':
+      case 'spilled':
         break;
       default: {
         const unhandled: never = event;
@@ -132,7 +134,7 @@ export class LabView {
     this.drawPalm(lab, dt);
     this.atoms.draw(lab.hand.bodies, dt);
     this.candle.draw(lab.candle.flame, dt);
-    this.water.draw(lab.water);
+    this.water.draw(lab.water, lab.candle.flame);
     this.puffs.draw(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -140,7 +142,7 @@ export class LabView {
   /** Where the first atom will appear. A hand that has something needs no ring. */
   private drawPalm({ hand: { palm, body }, water }: Lab, dt: number): void {
     const { position, quaternion, visible, scale, material } = this.palmRing;
-    this.palmRing.visible = palm.present && body === null && water.puddles.length === 0;
+    this.palmRing.visible = palm.present && body === null && !water.isInHand;
     if (!this.palmRing.visible) return;
     // It goes to a new hand at once: what glides over the room looks like something to catch.
     const share = visible ? 1 - Math.exp(-PALM_FOLLOW_RATE * dt) : 1;
