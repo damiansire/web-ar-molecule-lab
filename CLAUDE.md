@@ -64,8 +64,12 @@ contra ella es una verificación, no el evento principal.
   no solo "¿existe el símbolo?"), igual que guardas de running-mode con mensajes accionables
   que nombran el campo exacto a corregir (ref: https://github.com/google-ai-edge/mediapipe).
 - **Un solo comando que encadena los gates.** `npm run verify` (`tsc --noEmit && vitest run`)
-  es el gate de "está verde"; CI (`deploy.yml`) lo corre antes de `build`. No agregar un gate
-  nuevo que no esté en ese comando (ref: https://github.com/pmndrs/drei).
+  es el gate de "está verde"; CI (`ci.yml` en cada PR, `deploy.yml` al publicar) lo corre y después
+  hace el `build`, el único gate del código que está fuera de ese comando. No agregar otro que no
+  esté ahí (ref: https://github.com/pmndrs/drei).
+- **En tu máquina, solo lo que toca el cambio:** `npx vitest related --run <archivos>` y
+  `npx tsc --noEmit`. Lo entero corre en GitHub Actions, sobre la rama: abrí el PR en borrador, esperá
+  con `gh pr checks --watch` y marcalo con `gh pr ready` cuando esté en verde.
 - **Postmessage tipado, no switch crudo.** Si el worker de manos crece más tipos de mensaje,
   preferir una capa RPC tipada sobre un `switch` de strings sin tipar.
 
