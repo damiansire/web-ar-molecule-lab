@@ -11,6 +11,7 @@ const MIDDLE_KNUCKLE = 9;
 const LITTLE_KNUCKLE = 17;
 const KNUCKLES = [5, 9, 13, 17];
 const FINGERTIPS = [4, 8, 12, 16, 20];
+const LONG_FINGERTIPS = [8, 12, 16, 20];
 /** Of the way from the wrist to the knuckles. */
 const PALM_CENTRE = 0.6;
 /** The detector guesses depth much worse than the rest. */
@@ -30,6 +31,8 @@ const COMES_BACK = 0.01;
 const FAR = 2;
 /** Two hands this close, in sizes of the hand, are the same one detected twice. */
 const SAME_HAND = 0.35;
+/** A hand that shows up this close to where one was just lost, in sizes of the hand, is that one again. */
+const SAME_PLACE = 1;
 
 /** An empty hand gives its turn to another only if that one reaches out clearly more. */
 const REACHES_MORE = 1.25;
@@ -38,6 +41,10 @@ export const PASSES_AFTER_MS = 900;
 const SPAN_STEADINESS = 0.3;
 /** How much of the way to what the detector says now, in each of its answers. */
 const TURN_STEADINESS = 0.5;
+/** Seen from its side, it doubts for a moment between the palm and the back. If it insists, the hand turned over. */
+const TURNED_AFTER_MS = 200;
+/** On a slow computer two wrong answers take longer than that. */
+const TURNED_AFTER_ANSWERS = 3;
 
 /** Its place is the middle of the palm, and its size goes from the wrist to the knuckles. */
 export interface PalmInView extends PlaceInView {
@@ -47,6 +54,11 @@ export interface PalmInView extends PlaceInView {
 
 interface Tracked extends PalmInView {
   lastSeenMs: number;
+  /** When it was given up for lost: from then on what it had waits for it. */
+  lostMs: number;
+  /** Since when the detector sees the other side of the hand, and in how many answers in a row. */
+  turnedMs: number;
+  turnedAnswers: number;
   /** Answers of the detector in a row without this hand. */
   missedAnswers: number;
 }
@@ -59,6 +71,8 @@ export interface PalmReading {
   readonly size: number;
   /** Of length 1, or `null` if it cannot be told. The palm or the back: they are the same here. */
   readonly facing: Direction | null;
+  /** From the middle to the tips of the fingers, as the person sees it in the mirror. */
+  readonly fingers: Direction;
 }
 
 /** `cameraAspect` puts x and y in the same unit. */
@@ -80,7 +94,11 @@ export function readPalm({ landmarks }: Hand, cameraAspect: number): PalmReading
   ), 0) / FINGERTIPS.length;
   // The longest of the two: whichever way the hand turns, one of them is in sight.
   const size = Math.max(distance(WRIST, MIDDLE_KNUCKLE), distance(INDEX_KNUCKLE, LITTLE_KNUCKLE) * 1.3, 1e-6);
-  return { x, y, span, size, facing: facingOf(landmarks, cameraAspect) };
+  const toTips = (axis: 'x' | 'y' | 'z', from: number) => from - mean(LONG_FINGERTIPS, axis);
+  const fingers = {
+    x: toTips('x', x) * cameraAspect, y: toTips('y', y), z: toTips('z', z) * cameraAspect * DEPTH_TRUST,
+  };
+  return { x, y, span, size, facing: facingOf(landmarks, cameraAspect), fingers };
 }
 
 /** At a right angle to the two sides of the palm, that go from the wrist to its outer knuckles. */
@@ -100,6 +118,7 @@ function facingOf(landmarks: Hand['landmarks'], cameraAspect: number): Direction
 export class Palms implements PlaceFinder {
   private readonly tracked: readonly [Tracked, Tracked] = [newPalm(), newPalm()];
   private inUse: Tracked | null = null;
+  private sightings = 0;
 
   get all(): readonly PalmInView[] {
     return this.tracked;
@@ -114,8 +133,16 @@ export class Palms implements PlaceFinder {
     const straight = cost(first, seen[0], nowMs) + cost(second, seen[1], nowMs);
     const crossed = cost(first, seen[1], nowMs) + cost(second, seen[0], nowMs);
     const swap = crossed < straight;
-    follow(first, seen[swap ? 1 : 0], nowMs);
-    follow(second, seen[swap ? 0 : 1], nowMs);
+    this.follow(first, seen[swap ? 1 : 0], cameraAspect, nowMs);
+    this.follow(second, seen[swap ? 0 : 1], cameraAspect, nowMs);
+  }
+
+  private follow(palm: Tracked, reading: PalmReading | undefined, cameraAspect: number, nowMs: number): void {
+    if (reading && !palm.present && !isBack(palm, reading, cameraAspect, nowMs)) {
+      palm.sighting = ++this.sightings;
+      if (reading.facing) Object.assign(palm.facing, reading.facing);
+    }
+    follow(palm, reading, nowMs);
   }
 
   /** Lets go of the hands that are not seen any more, also if the detector stopped answering. */
@@ -123,7 +150,10 @@ export class Palms implements PlaceFinder {
     for (const palm of this.tracked) {
       const unseenMs = nowMs - palm.lastSeenMs;
       const missed = palm.missedAnswers >= LOST_AFTER_ANSWERS && unseenMs >= LOST_AFTER_MS;
-      if (missed || unseenMs >= LOST_WITHOUT_ANSWERS_MS) palm.present = false;
+      if (!palm.present || !(missed || unseenMs >= LOST_WITHOUT_ANSWERS_MS)) continue;
+      palm.present = false;
+      palm.lostMs = nowMs;
+      palm.turnedAnswers = 0;
     }
   }
 
@@ -145,14 +175,24 @@ export class Palms implements PlaceFinder {
 
 function newPalm(): Tracked {
   return {
-    present: false, x: 0, y: 0, holderY: 0, span: 0, size: 0, facing: { x: 0, y: 0, z: 1 },
-    lastSeenMs: -Infinity, missedAnswers: 0,
+    present: false, x: 0, y: 0, holderY: 0, span: 0, size: 0, facing: { x: 0, y: 0, z: 1 }, fingers: { x: 0, y: 0, z: 0 },
+    sighting: 0, lastSeenMs: -Infinity, lostMs: -Infinity, turnedMs: 0, turnedAnswers: 0, missedAnswers: 0,
   };
 }
 
 function isSameHand(one: PalmReading, other: PalmReading, cameraAspect: number): boolean {
   const apart = Math.hypot((one.x - other.x) * cameraAspect, one.y - other.y);
   return apart < SAME_HAND * Math.max(one.size, other.size);
+}
+
+/**
+ * The same hand that was lost a moment ago, and not another one: the side of it that had the water
+ * still has it, also if it turned over in the meantime.
+ */
+function isBack(lost: Tracked, reading: PalmReading, cameraAspect: number, nowMs: number): boolean {
+  if (nowMs - lost.lostMs >= PASSES_AFTER_MS) return false;
+  const apart = Math.hypot((lost.x - reading.x) * cameraAspect, lost.y - reading.y);
+  return apart < SAME_PLACE * Math.max(lost.size, reading.size);
 }
 
 /** What it costs that this palm is that one. */
@@ -173,28 +213,47 @@ function follow(palm: Tracked, reading: PalmReading | undefined, nowMs: number):
     followPoint(palm, reading.x, reading.y, seconds);
     palm.span += (reading.span - palm.span) * SPAN_STEADINESS;
     palm.size += (reading.size - palm.size) * SPAN_STEADINESS;
-    turn(palm.facing, reading.facing, TURN_STEADINESS);
+    point(palm.fingers, reading.fingers, SPAN_STEADINESS);
   } else {
     palm.x = reading.x;
     palm.y = reading.y;
     palm.span = reading.span;
     palm.size = reading.size;
-    turn(palm.facing, reading.facing, 1);
+    point(palm.fingers, reading.fingers, 1);
   }
+  turn(palm, reading.facing, nowMs);
   palm.holderY = palm.y;
   palm.present = true;
   palm.lastSeenMs = nowMs;
   palm.missedAnswers = 0;
 }
 
-/** The palm and the back look opposite ways: of the two, the one closest to where it was. */
-function turn(facing: Direction, to: Direction | null, share: number): void {
+function point(fingers: Direction, to: Direction, share: number): void {
+  fingers.x += (to.x - fingers.x) * share;
+  fingers.y += (to.y - fingers.y) * share;
+  fingers.z += (to.z - fingers.z) * share;
+}
+
+/**
+ * Which side of the hand is which depends on whether it is the left or the right one, and it does
+ * not change while it is the same hand: what looks the other way is a hand that turned over.
+ */
+function turn(palm: Tracked, to: Direction | null, nowMs: number): void {
   if (!to) return;
-  const sign = facing.x * to.x + facing.y * to.y + facing.z * to.z < 0 ? -1 : 1;
+  const { facing } = palm;
+  const isOtherSide = facing.x * to.x + facing.y * to.y + facing.z * to.z < 0;
+  if (isOtherSide && palm.turnedAnswers === 0) palm.turnedMs = nowMs;
+  palm.turnedAnswers = isOtherSide ? palm.turnedAnswers + 1 : 0;
+  if (palm.turnedAnswers >= TURNED_AFTER_ANSWERS && nowMs - palm.turnedMs >= TURNED_AFTER_MS) {
+    Object.assign(facing, to);
+    palm.turnedAnswers = 0;
+    return;
+  }
+  const sign = isOtherSide ? -1 : 1;
   const next = unit({
-    x: facing.x + (sign * to.x - facing.x) * share,
-    y: facing.y + (sign * to.y - facing.y) * share,
-    z: facing.z + (sign * to.z - facing.z) * share,
+    x: facing.x + (sign * to.x - facing.x) * TURN_STEADINESS,
+    y: facing.y + (sign * to.y - facing.y) * TURN_STEADINESS,
+    z: facing.z + (sign * to.z - facing.z) * TURN_STEADINESS,
   });
   if (next) Object.assign(facing, next);
 }

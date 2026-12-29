@@ -87,6 +87,65 @@ describe('Palms', () => {
     expect(Math.abs(first.facing.z)).toBeGreaterThan(0.9);
   });
 
+  it('a hand that turned over between two answers looks the other way, but not because of one doubt', () => {
+    const palms = new Palms();
+    const [first] = palms.all;
+    let now = watch(palms, [[turnedHand(0.5, 0.5, 20)]]);
+    const before = first.facing.z;
+    now = watch(palms, [[turnedHand(0.5, 0.5, 200)], [turnedHand(0.5, 0.5, 20)]], now);
+    expect(first.facing.z * before).toBeGreaterThan(0);
+    watch(palms, Array.from({ length: 8 }, () => [turnedHand(0.5, 0.5, 200)]), now);
+    expect(first.facing.z * before).toBeLessThan(0);
+  });
+
+  it('a detector that answers slowly also has to insist before a hand turns over', () => {
+    const palms = new Palms();
+    const [first] = palms.all;
+    const slowMs = 200;
+    let now = 0;
+    const answer = (degrees: number) => palms.update([turnedHand(0.5, 0.5, degrees)], 1, now += slowMs);
+    answer(20);
+    const before = first.facing.z;
+    answer(200);
+    answer(200);
+    expect(first.facing.z * before).toBeGreaterThan(0);
+    answer(20);
+    answer(200);
+    answer(200);
+    answer(200);
+    expect(first.facing.z * before).toBeLessThan(0);
+  });
+
+  it('a hand that comes back soon and close is the same one, and otherwise it can be another', () => {
+    const palms = new Palms();
+    let now = 0;
+    const loseIt = (ms: number) => { now = watch(palms, Array.from({ length: Math.ceil(ms / FRAME_MS) }, () => []), now); };
+    const sightingAt = (x: number) => {
+      now = watch(palms, [[hand(x, 0.5)]], now);
+      return palms.pick(true, now)?.sighting;
+    };
+    const first = sightingAt(0.2);
+    expect(first).toBeGreaterThan(0);
+    loseIt(FRAME_MS);
+    expect(sightingAt(0.22)).toBe(first);
+    loseIt(LOST_AFTER_MS + PASSES_AFTER_MS / 2);
+    expect(palms.all[0].present).toBe(false);
+    expect(sightingAt(0.3)).toBe(first);
+    loseIt(LOST_AFTER_MS * 2);
+    const farAway = sightingAt(0.7);
+    expect(farAway).not.toBe(first);
+    loseIt(LOST_AFTER_MS + PASSES_AFTER_MS * 1.5);
+    expect(sightingAt(0.7)).not.toBe(farAway);
+  });
+
+  it('knows how far the fingers reach, and where to', () => {
+    const palms = new Palms();
+    watch(palms, [[hand(0.5, 0.5)]]);
+    const { fingers } = palms.all[0];
+    expect(fingers.y).toBeCloseTo(OPEN);
+    expect(fingers.x).toBeCloseTo(0);
+  });
+
   it('a hand whose turn cannot be told keeps the one it had', () => {
     const palms = new Palms();
     watch(palms, [[turnedHand(0.5, 0.5, 40)], [hand(0.5, 0.5)]]);

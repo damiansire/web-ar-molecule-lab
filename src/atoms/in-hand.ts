@@ -20,6 +20,10 @@ export interface Palm {
   size: number;
   /** Which way it looks, of length 1. The palm and the back count as the same. */
   readonly facing: Vector3;
+  /** From its middle to the tips of the fingers: water runs over them. 0 where there are none. */
+  readonly fingers: Vector3;
+  /** Another number for each hand that shows up, but not for one that is back after a moment: 0 if no camera sees it. */
+  sighting: number;
 }
 
 /** Without a camera there is no hand to measure: one like any other, that looks at the person. */
@@ -68,6 +72,7 @@ const _mean = /*@__PURE__*/ new Vector3();
 export class InHand {
   readonly palm: Palm = {
     position: new Vector3(), present: false, holderY: 0, size: USUAL_SIZE, facing: new Vector3(0, 0, 1),
+    fingers: new Vector3(), sighting: 0,
   };
   /** Everything there is to see: what is in the hand, what comes to it and what leaves it. */
   readonly bodies: Body[] = [];
@@ -100,6 +105,8 @@ export class InHand {
     this.palm.present = true;
     this.palm.size = USUAL_SIZE;
     this.palm.facing.set(0, 0, 1);
+    this.palm.fingers.set(0, 0, 0);
+    this.palm.sighting = 0;
   }
 
   /** Takes out what is in the hand: it became something else. */

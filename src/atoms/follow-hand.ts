@@ -17,5 +17,7 @@ export function followHand(lab: Lab, finder: PlaceFinder, stage: Stage, nowMs: n
   cameraToRoom(stage, seen.x, seen.holderY, _palmAt);
   palm.holderY = _palmAt.y;
   palm.size = cameraLengthToRoom(stage, seen.size);
+  palm.sighting = seen.sighting;
   palm.facing.copy(seen.facing);
+  palm.fingers.copy(seen.fingers).multiplyScalar(cameraLengthToRoom(stage, 1));
 }

@@ -22,6 +22,13 @@ export interface PlaceInView {
   holderY: number;
   /** Which way it looks, as the person sees it in the mirror: x to the right, y up and z to them. */
   readonly facing: Direction;
+  /** From the place to the tips of the fingers, the same way, in heights of the camera. */
+  readonly fingers: Direction;
+  /**
+   * Another number each time that somebody else can be here. What was known about the one before, as
+   * which of its sides is the palm, says nothing about this one.
+   */
+  sighting: number;
 }
 
 export interface PlaceFinder {
