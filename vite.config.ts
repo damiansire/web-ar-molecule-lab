@@ -63,4 +63,9 @@ export default defineConfig({
   // dominio. Sin este base, los assets se referencian como /assets/... y dan 404.
   base: '/web-ar-molecule-lab/',
   plugins: [cspMeta()],
+  build: {
+    rolldownOptions: {
+      input: ['index.html', 'atoms/index.html'],
+    },
+  },
 });

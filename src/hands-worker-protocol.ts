@@ -17,7 +17,8 @@ import type { ModelFiles } from './model-files';
 /** main → worker */
 export type MainToWorkerMessage =
   /** The files come down in the page (`model-files.ts`): the worker does not use the network. */
-  | { type: 'init'; files: ModelFiles }
+  /** `trackingConfidence`: see `HandTrackerDeps`. */
+  | { type: 'init'; files: ModelFiles; trackingConfidence?: number }
   | { type: 'frame'; bitmap: ImageBitmap; timestamp: number };
 
 /** worker → main */

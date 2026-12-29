@@ -1,0 +1,425 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ink: #f1f5f9;
+  --soft: #b6c2d3;
+  --glass: rgba(12, 18, 32, 0.66);
+  --edge: rgba(190, 210, 240, 0.2);
+  --flame: #ffb057;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 95%, #3a2a24 0%, #171d2e 38%, #0a0e19 80%);
+}
+
+#stage {
+  position: relative;
+  overflow: hidden;
+}
+
+#stage > * {
+  position: absolute;
+}
+
+#camera,
+#lab,
+.shade {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#camera {
+  display: none;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.with-camera #camera {
+  display: block;
+}
+
+/* When the image does not reach the sides of the window it melts into them. */
+.framed #camera {
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+/* A slightly darker room: the flame and the atoms stand out in a bright one too. */
+.with-camera .shade {
+  background: radial-gradient(ellipse at 50% 60%, rgba(6, 9, 18, 0.12), rgba(6, 9, 18, 0.5));
+}
+
+.framed .shade {
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+/* Over the table, and it lets the clicks go through to it: what is in the hand is never hidden. */
+#lab {
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+#stage {
+  touch-action: none;
+}
+
+.name {
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  padding: 0.2em 0.7em;
+  border-radius: 999px;
+  background: var(--glass);
+  font-size: clamp(0.95rem, 2vh, 1.5rem);
+  white-space: nowrap;
+  z-index: 3;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.name[hidden] {
+  display: none;
+}
+
+.name strong {
+  font-weight: 650;
+}
+
+.name span:empty {
+  display: none;
+}
+
+.name.made {
+  font-size: clamp(1.2rem, 3.2vh, 2.4rem);
+  border: 1px solid var(--edge);
+}
+
+.name.made span {
+  color: var(--flame);
+  font-weight: 700;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--flame);
+  outline-offset: 2px;
+}
+
+#reset,
+#langs {
+  position: fixed;
+  z-index: 4;
+}
+
+.langs {
+  display: inline-flex;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--glass);
+}
+
+.langs button {
+  width: auto;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--soft);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.langs button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+}
+
+#langs {
+  top: 1rem;
+  right: 1rem;
+  visibility: hidden;
+}
+
+.playing #langs {
+  visibility: visible;
+}
+
+#reset {
+  bottom: 1rem;
+  left: 1rem;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--glass);
+  font-weight: 600;
+  visibility: hidden;
+}
+
+.playing #reset {
+  visibility: visible;
+}
+
+#reset:hover,
+.langs button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+#panel {
+  position: fixed;
+  z-index: 1;
+  top: 1rem;
+  left: 1rem;
+  /* Eighteen of them, without getting to the face in the middle. */
+  --cell: clamp(17px, min(2.1vw, 4.2vh), 60px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.playing #panel {
+  opacity: 1;
+  visibility: visible;
+}
+
+#table {
+  display: grid;
+  grid-template: repeat(7, var(--cell)) / repeat(18, var(--cell));
+  gap: 2px;
+}
+
+.dim,
+.element {
+  display: grid;
+  place-items: center;
+  border-radius: 15%;
+  font-size: calc(var(--cell) * 0.36);
+}
+
+.dim {
+  border: 1px solid rgba(190, 210, 240, 0.12);
+  background: rgba(12, 18, 32, 0.34);
+  color: rgba(225, 235, 250, 0.4);
+}
+
+.dim[data-range] {
+  font-size: calc(var(--cell) * 0.26);
+}
+
+.element {
+  position: relative;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: var(--color);
+  box-shadow: 0 0 calc(var(--cell) * 0.5) -2px var(--color);
+  color: #0b1220;
+  font-size: calc(var(--cell) * 0.6);
+}
+
+.element:hover {
+  filter: brightness(1.2);
+}
+
+/* The name goes where the table has a hole: over carbon and oxygen, and next to hydrogen. */
+.element span {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  padding: 0.1em 0.45em;
+  border-radius: 999px;
+  translate: -50% 0;
+  background: var(--glass);
+  color: var(--ink);
+  font-size: calc(var(--cell) * 0.4);
+  font-weight: 650;
+}
+
+.element[data-symbol='H'] span {
+  bottom: auto;
+  left: calc(100% + 4px);
+  translate: 0 0;
+}
+
+#hint {
+  width: fit-content;
+  max-width: calc(var(--cell) * 18);
+  margin: 0.8rem 0 0;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.6rem;
+  background: var(--glass);
+  font-size: clamp(1rem, 2.6vh, 1.9rem);
+  font-weight: 650;
+}
+
+#hint:empty {
+  display: none;
+}
+
+#hearing {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  width: fit-content;
+  max-width: calc(var(--cell) * 18);
+  margin: 0.6rem 0 0;
+  padding: 0.3rem 0.9rem 0.3rem 0.6rem;
+  border-radius: 1.2rem;
+  background: var(--glass);
+  color: var(--soft);
+  font-size: clamp(0.9rem, 1.9vh, 1.3rem);
+}
+
+#hearing[hidden] {
+  display: none;
+}
+
+#hearing svg {
+  flex: none;
+  width: 1.4em;
+  fill: none;
+  stroke: var(--flame);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#hearing.deaf svg {
+  stroke: #fca5a5;
+}
+
+#hearing.heard {
+  color: var(--ink);
+}
+
+#start {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgba(6, 9, 18, 0.35);
+  transition: opacity 0.4s ease;
+}
+
+.playing #start {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card {
+  width: min(27rem, 100%);
+  /* Not `align-items: center`: a card taller than the window would lose its top. */
+  margin: auto;
+  padding: 2.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.5rem;
+  background: rgba(12, 18, 32, 0.82);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+}
+
+#lead {
+  margin: 0 0 1.3rem;
+  color: var(--soft);
+  font-size: 1.1rem;
+}
+
+#speak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0 0 1.3rem;
+}
+
+#start-langs button {
+  font-size: 1rem;
+}
+
+#start-langs button[aria-pressed='true'] {
+  background: var(--flame);
+  color: #221405;
+}
+
+.card > button {
+  display: block;
+  width: 100%;
+  padding: 0.85rem;
+  border-radius: 0.9rem;
+  font-weight: 650;
+}
+
+#start-camera {
+  border: 0;
+  background: var(--flame);
+  color: #221405;
+  font-size: 1.1rem;
+}
+
+#start-mouse {
+  margin-top: 0.6rem;
+  border: 1px solid var(--edge);
+  background: none;
+}
+
+.card > button:hover:enabled {
+  filter: brightness(1.12);
+}
+
+.card > button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+#progress {
+  width: 100%;
+  height: 0.4rem;
+  margin-top: 1.1rem;
+  accent-color: var(--flame);
+}
+
+#status {
+  min-height: 1.4em;
+  margin: 1rem 0 0;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+#status.error {
+  color: #fca5a5;
+}
+
+#privacy {
+  margin: 0.7rem 0 0;
+  color: var(--soft);
+  font-size: 0.85rem;
+}

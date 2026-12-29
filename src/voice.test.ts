@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { matchElement, matchCommand, matchProduct, resolveLang, type ProductLexEntry } from './voice';
+import { elementsIn, matchElement, matchCommand, matchProduct, resolveLang, type ProductLexEntry } from './voice';
+
+describe('elementsIn', () => {
+  it('finds every element, in order and with its repetitions', () => {
+    expect(elementsIn('Hidrógeno, hidrógeno y oxígeno')).toEqual(['H', 'H', 'O']);
+    expect(elementsIn('nothing here')).toEqual([]);
+    // Words that every object of the language has.
+    expect(elementsIn('constructor valueOf')).toEqual([]);
+  });
+});
 
 describe('matchElement', () => {
   it('reconoce nombres en español (con y sin acento)', () => {

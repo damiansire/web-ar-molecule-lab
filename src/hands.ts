@@ -55,13 +55,22 @@ export function isWorkerBackpressureStale(
 export interface HandTrackerDeps {
   createWorker?: () => Worker;
   downloadFiles?: typeof downloadModelFiles;
-  createSyncLandmarker?: (files: ModelFiles) => Promise<HandLandmarker>;
+  createSyncLandmarker?: (files: ModelFiles, trackingConfidence?: number) => Promise<HandLandmarker>;
+  /** Instead of `WORKER_INIT_TIMEOUT_MS`, for a page that would rather wait than freeze. */
+  workerInitTimeoutMs?: number;
+  /**
+   * How sure it has to be to go on seeing a hand that it already found, 0..1. MediaPipe's own
+   * is 0.5, and it loses the ones that point at the camera.
+   */
+  trackingConfidence?: number;
 }
 
 export class HandTracker {
   private readonly createWorker: () => Worker;
   private readonly downloadFiles: typeof downloadModelFiles;
-  private readonly createSyncLandmarker: (files: ModelFiles) => Promise<HandLandmarker>;
+  private readonly createSyncLandmarker: NonNullable<HandTrackerDeps['createSyncLandmarker']>;
+  private readonly workerInitTimeoutMs: number;
+  private readonly trackingConfidence: number | undefined;
   /** Aborted by `dispose()`: cancels a start in progress, also the one after losing the worker. */
   private loading: AbortController | null = null;
   /** Kept for the synchronous fallback if the worker dies later. */
@@ -90,6 +99,8 @@ export class HandTracker {
     this.createWorker = deps.createWorker ?? createHandsWorker;
     this.downloadFiles = deps.downloadFiles ?? downloadModelFiles;
     this.createSyncLandmarker = deps.createSyncLandmarker ?? createSyncLandmarker;
+    this.workerInitTimeoutMs = deps.workerInitTimeoutMs ?? WORKER_INIT_TIMEOUT_MS;
+    this.trackingConfidence = deps.trackingConfidence;
   }
 
   /** Último resultado de detección (se actualiza async desde el worker). */
@@ -150,13 +161,13 @@ export class HandTracker {
       const onErr = (e: ErrorEvent) => fail(`hand worker failed to start: ${e.message ?? 'its script did not load'}`);
       const onAbort = () => fail('disposed');
       const timer = setTimeout(
-        () => fail(`hand worker did not start in ${WORKER_INIT_TIMEOUT_MS} ms`),
-        WORKER_INIT_TIMEOUT_MS,
+        () => fail(`hand worker did not start in ${this.workerInitTimeoutMs} ms`),
+        this.workerInitTimeoutMs,
       );
       worker.addEventListener('message', onMsg);
       worker.addEventListener('error', onErr);
       signal.addEventListener('abort', onAbort);
-      this.postToWorker(worker, { type: 'init', files });
+      this.postToWorker(worker, { type: 'init', files, trackingConfidence: this.trackingConfidence });
     });
   }
 
@@ -204,7 +215,7 @@ export class HandTracker {
   private async initSync(files: ModelFiles, signal: AbortSignal): Promise<void> {
     let landmarker: HandLandmarker;
     try {
-      landmarker = await this.createSyncLandmarker(files);
+      landmarker = await this.createSyncLandmarker(files, this.trackingConfidence);
     } catch (cause) {
       throw new DetectorStartError('The hand detector did not start', { cause });
     }
@@ -308,7 +319,7 @@ function createHandsWorker(): Worker {
   return new Worker(`${import.meta.env.BASE_URL}hands-worker.js`);
 }
 
-async function createSyncLandmarker(files: ModelFiles): Promise<HandLandmarker> {
+async function createSyncLandmarker(files: ModelFiles, trackingConfidence = 0.5): Promise<HandLandmarker> {
   // MediaPipe asks for its files by URL, so it gets URLs of the blobs.
   const wasmLoaderPath = URL.createObjectURL(files.wasmLoader);
   const wasmBinaryPath = URL.createObjectURL(files.wasmBinary);
@@ -316,7 +327,13 @@ async function createSyncLandmarker(files: ModelFiles): Promise<HandLandmarker> 
   try {
     return await HandLandmarker.createFromOptions(
       { wasmLoaderPath, wasmBinaryPath },
-      { baseOptions: { modelAssetPath, delegate: 'GPU' }, numHands: 2, runningMode: 'VIDEO' },
+      {
+        baseOptions: { modelAssetPath, delegate: 'GPU' },
+        numHands: 2,
+        runningMode: 'VIDEO',
+        minHandPresenceConfidence: trackingConfidence,
+        minTrackingConfidence: trackingConfidence,
+      },
     );
   } finally {
     [wasmLoaderPath, wasmBinaryPath, modelAssetPath].forEach((url) => URL.revokeObjectURL(url));

@@ -13,7 +13,7 @@
  *
  * Protocolo: ver `src/hands-worker-protocol.ts` (fuente de verdad tipada; este
  * archivo es JS clásico y no puede importarla, pero DEBE mirrorear sus formas):
- *   main → worker: { type:'init', files } | { type:'frame', bitmap, timestamp }
+ *   main → worker: { type:'init', files, trackingConfidence? } | { type:'frame', bitmap, timestamp }
  *   worker → main: { type:'ready' } | { type:'error', message } | { type:'result', hands }
  */
 let landmarker = null;
@@ -31,6 +31,8 @@ self.onmessage = async (e) => {
       urls.push(url);
       return url;
     };
+    // MediaPipe's own unless the page asks for another one (see `src/hands.ts`).
+    const { trackingConfidence = 0.5 } = msg;
     try {
       const { bundle, wasmLoader, wasmBinary, model } = msg.files;
       const { HandLandmarker } = await import(urlOf(bundle));
@@ -40,6 +42,8 @@ self.onmessage = async (e) => {
           baseOptions: { modelAssetPath: urlOf(model), delegate: 'GPU' },
           numHands: 2,
           runningMode: 'VIDEO',
+          minHandPresenceConfidence: trackingConfidence,
+          minTrackingConfidence: trackingConfidence,
         },
       );
       self.postMessage({ type: 'ready' });

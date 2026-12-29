@@ -77,6 +77,15 @@ contra ella es una verificación, no el evento principal.
   coincidir con el código real: divergencia doc-vs-código es un hallazgo de calidad, no un
   detalle menor.
 
+## Las dos páginas
+
+- `index.html` + `src/main.ts`: el juego publicado, con cuenco y voz.
+- `atoms/index.html` + `src/atoms/`: la versión nueva, donde se nombra un átomo, aparece en la palma y
+  se engancha. No comparte estado con el juego; reusa el seguimiento de manos (`hands.ts`), el
+  arranque (`start-flow.ts`), los nombres que se dicen (`voice.ts`) y el catálogo de moléculas
+  (`chemistry.ts`). La lógica (`lab.ts` hacia abajo) no conoce el DOM ni el
+  dibujo, y ahí van los tests.
+
 ## Estado conocido
 
 El código actual todavía no cumple toda la barra: `main.ts` concentra DOM, cámara, audio, FSM

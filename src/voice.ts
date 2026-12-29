@@ -13,7 +13,7 @@ function normalize(s: string): string {
 
 // Palabras (español + inglés) → símbolo. A propósito NO mapeamos letras sueltas
 // ("o", "c", "n"...) porque chocan con palabras comunes y darían falsos positivos.
-const WORD_TO_SYMBOL: Record<string, ElementSymbol> = {
+export const WORD_TO_SYMBOL: Readonly<Record<string, ElementSymbol>> = {
   // español · inglés · italiano · portugués
   hidrogeno: 'H', hydrogen: 'H', idrogeno: 'H', hidrogenio: 'H',
   oxigeno: 'O', oxygen: 'O', ossigeno: 'O', oxigenio: 'O',
@@ -26,18 +26,24 @@ const WORD_TO_SYMBOL: Record<string, ElementSymbol> = {
   fosforo: 'P', phosphorus: 'P',
 };
 
+/** Without accents or capital letters. */
+export function wordsIn(transcript: string): string[] {
+  return normalize(transcript).split(/[^a-z]+/).filter(Boolean);
+}
+
+/** Every element named in the text, in order and with its repetitions. */
+export function elementsIn(transcript: string): ElementSymbol[] {
+  // `hasOwn`: every object also has a `constructor`, which is a word that anyone can say.
+  return wordsIn(transcript)
+    .flatMap((word) => (Object.hasOwn(WORD_TO_SYMBOL, word) ? WORD_TO_SYMBOL[word] : []));
+}
+
 /**
  * Devuelve el ÚLTIMO elemento mencionado en el texto (el más reciente gana),
  * o null si no se nombró ninguno.
  */
 export function matchElement(transcript: string): ElementSymbol | null {
-  const words = normalize(transcript).split(/[^a-z]+/).filter(Boolean);
-  let found: ElementSymbol | null = null;
-  for (const w of words) {
-    const s = WORD_TO_SYMBOL[w];
-    if (s) found = s;
-  }
-  return found;
+  return elementsIn(transcript).at(-1) ?? null;
 }
 
 /** Órdenes por voz: mezclar, vaciar, o depositar (genérico / mano izquierda / derecha). */
@@ -138,10 +144,10 @@ function defaultLang(): string {
 
 // --- Web Speech API (tipado mínimo: no está en lib.dom estándar) -------------
 interface SpeechAlternativeLike { transcript: string }
-interface SpeechResultLike { 0: SpeechAlternativeLike; length: number }
+interface SpeechResultLike { 0: SpeechAlternativeLike; length: number; isFinal: boolean }
 interface SpeechResultListLike { length: number; [i: number]: SpeechResultLike }
-interface SpeechEventLike { results: SpeechResultListLike }
-interface SpeechRecognitionLike {
+export interface SpeechEventLike { results: SpeechResultListLike }
+export interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -152,9 +158,9 @@ interface SpeechRecognitionLike {
   onerror: ((e: unknown) => void) | null;
   onend: (() => void) | null;
 }
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-function getCtor(): SpeechRecognitionCtor | null {
+export function getCtor(): SpeechRecognitionCtor | null {
   const w = window as unknown as {
     SpeechRecognition?: SpeechRecognitionCtor;
     webkitSpeechRecognition?: SpeechRecognitionCtor;
