@@ -2,12 +2,10 @@
 import './page.css';
 import type { ElementSymbol } from '../chemistry';
 import { HandTracker } from '../hands';
-import { DetectorStartError } from '../media-errors';
-import { StartFlow } from '../start-flow';
-import { describeStart, type DetectorProgress } from '../start-status';
 import { isAtomSymbol } from './bonding';
 import { Camera } from './camera';
 import { chosen, remember } from './chosen';
+import { find } from './dom';
 import { FaceTracker } from './face-tracker';
 import { Head } from './head';
 import { Hint, type HintKey } from './hint';
@@ -16,10 +14,11 @@ import { Listener, type Hearing } from './listener';
 import { NameTag } from './names';
 import { Palms } from './palms';
 import { PeriodicTable } from './periodic-table';
-import { PLAY_WITH } from './place';
 import { Sounds } from './sounds';
 import { pixelsToRoom, stageFor, USUAL_CAMERA_ASPECT, type Point, type Stage } from './stage';
-import { LANG_NAMES, PAGE_LANGS, pageLang, speechLocale, TEXTS, type PageLang } from './texts';
+import type { Lost } from './start/preparation';
+import { lastPlayedWith, Start } from './start/start';
+import { PAGE_LANGS, pageLang, speechLocale, TEXTS, type PageLang } from './texts';
 import { LabView } from './view/lab-view';
 import { Watch } from './watch';
 
@@ -37,9 +36,6 @@ const WORKER_START_LIMIT_MS = 45_000;
  * seeing for a while a hand that left.
  */
 const TRACKING_CONFIDENCE = 0.35;
-/** If the first answer of the detector takes longer, the game starts without it. */
-const LONGEST_WARM_UP_MS = 15_000;
-const WARM_UP_STEP_MS = 50;
 /** How long the last thing it heard stays on the screen. */
 const HEARD_SHOWN_MS = 3500;
 const LONGEST_HEARD = 40;
@@ -48,20 +44,9 @@ const PALM_WITHOUT_CAMERA: Point = { x: 0, y: 2 };
 /** From the middle of what is in the hand to the mouse. */
 const DRAG_REACH = 2;
 
-function find<T extends Element>(selector: string, type: new () => T): T {
-  const element = document.querySelector(selector);
-  if (!(element instanceof type)) throw new Error(`The page has no ${selector}`);
-  return element;
-}
-
 const stageEl = find('#stage', HTMLElement);
 const video = find('#camera', HTMLVideoElement);
 const canvas = find('#lab', HTMLCanvasElement);
-const startEl = find('#start', HTMLElement);
-const startButton = find('#start-camera', HTMLButtonElement);
-const mouseButton = find('#start-mouse', HTMLButtonElement);
-const statusEl = find('#status', HTMLElement);
-const progressEl = find('#progress', HTMLProgressElement);
 const resetButton = find('#reset', HTMLButtonElement);
 const panelEl = find('#panel', HTMLElement);
 const tableEl = find('#table', HTMLElement);
@@ -69,8 +54,6 @@ const hintEl = find('#hint', HTMLElement);
 const hearingEl = find('#hearing', HTMLElement);
 const heardEl = find('#heard', HTMLElement);
 const langsEl = find('#langs', HTMLElement);
-const startLangsEl = find('#start-langs', HTMLElement);
-const startWithEl = find('#start-with', HTMLElement);
 
 let lang: PageLang = chosen('lang', PAGE_LANGS) ?? pageLang(navigator.languages);
 let stage: Stage = stageFor(innerWidth, innerHeight, USUAL_CAMERA_ASPECT);
@@ -78,7 +61,7 @@ let sounds: Sounds | null = null;
 /** `null` until the person starts. */
 let hint: Hint | null = null;
 /** What stopped on its own, and since then the mouse is what is left. */
-let lost: 'cameraLost' | 'detectorLost' | null = null;
+let lost: Lost | null = null;
 let hearing: Hearing = 'off';
 /** Where the panel ends, in pixels of the stage. */
 const panel = { right: 0, bottom: 0 };
@@ -109,11 +92,15 @@ const watch = new Watch({
       head.forget();
     },
   },
-}, chosen('play-with', PLAY_WITH) ?? 'hand');
+}, lastPlayedWith());
 const listener = new Listener({ onElement: callAtom, onHeard: showHeard, onChange: changeHearing });
 const camera = new Camera(video, () => goOnWithout('cameraLost'));
-let startFlow = new StartFlow(prepareDetector, paintStart);
 const view = createView();
+const start = new Start(
+  { camera, video, watch, canDraw: view !== null, canHear: Listener.isSupported },
+  { onLang: changeLang, onPress: openSound, onPlay: play },
+  lang,
+);
 
 function react(event: LabEvent): void {
   view?.react(event);
@@ -145,75 +132,34 @@ function paintTexts(): void {
   const texts = TEXTS[lang];
   document.documentElement.lang = lang;
   document.title = texts.title;
-  find('#title', HTMLElement).textContent = texts.title;
-  find('#lead', HTMLElement).textContent = texts.lead[watch.playWith];
-  find('#play-with', HTMLElement).textContent = texts.playWith;
-  find('#privacy', HTMLElement).textContent = texts.privacy;
-  find('#speak-in', HTMLElement).textContent = texts.speakIn;
-  startButton.textContent = texts.start;
-  mouseButton.textContent = texts.mouse;
   resetButton.textContent = texts.reset;
   tableEl.setAttribute('aria-label', texts.table);
   table.paint(lang);
   for (const button of langButtons) button.setAttribute('aria-pressed', String(button.lang === lang));
-  PLAY_WITH.forEach((each, i) => {
-    withButtons[i].textContent = texts.playWithNames[each];
-    withButtons[i].setAttribute('aria-pressed', String(each === watch.playWith));
-  });
-  paintStart();
+  start.paint(lang);
   paintHint();
   paintHearing();
 }
 
 /** They stay the same ones, so that the keyboard does not lose its place when one is pressed. */
-const langButtons = PAGE_LANGS.flatMap((each) => [
-  langButton(startLangsEl, each, LANG_NAMES[each]),
-  langButton(langsEl, each, each.toUpperCase()),
-]);
-
-const withButtons = PLAY_WITH.map((each) => optionButton(startWithEl, () => {
-  if (!watch.choose(each)) return;
-  remember('play-with', each);
-  // What it knew was about the other detector.
-  startFlow = new StartFlow(prepareDetector, paintStart);
-  paintTexts();
-}));
-
-function langButton(parent: HTMLElement, choice: PageLang, text: string): HTMLButtonElement {
-  const button = optionButton(parent, () => {
-    lang = choice;
-    remember('lang', choice);
-    paintTexts();
-    if (hearing === 'off') return;
-    // Also after it gave up: it is a way to try again.
-    hint?.listenAgain();
-    listen();
-  });
-  button.lang = choice;
-  button.textContent = text;
-  return button;
-}
-
-function optionButton(parent: HTMLElement, choose: () => void): HTMLButtonElement {
+const langButtons = PAGE_LANGS.map((each) => {
   const button = document.createElement('button');
   button.type = 'button';
-  button.addEventListener('click', choose);
-  parent.append(button);
+  button.lang = each;
+  button.textContent = each.toUpperCase();
+  button.addEventListener('click', () => changeLang(each));
+  langsEl.append(button);
   return button;
-}
+});
 
-function paintStart(): void {
-  if (!view) {
-    statusEl.textContent = TEXTS[lang].noWebGL;
-    statusEl.classList.add('error');
-    startButton.disabled = mouseButton.disabled = true;
-    return;
-  }
-  const { text, isError, fraction } = describeStart(startFlow.state, lang, watch.playWith === 'head' ? TEXTS[lang].headStart : {});
-  statusEl.textContent = text;
-  statusEl.classList.toggle('error', isError);
-  progressEl.hidden = fraction === null;
-  progressEl.value = fraction ?? 0;
+function changeLang(choice: PageLang): void {
+  lang = choice;
+  remember('lang', choice);
+  paintTexts();
+  if (hearing === 'off') return;
+  // Also after it gave up: it is a way to try again.
+  hint?.listenAgain();
+  listen();
 }
 
 function hintNow(): string {
@@ -277,60 +223,7 @@ document.addEventListener('visibilitychange', () => {
   else listen();
 });
 
-// --- Starting ----------------------------------------------------------------
-
-function letChoose(canChoose: boolean): void {
-  for (const button of [startButton, ...withButtons]) button.disabled = !canChoose;
-}
-
-startButton.addEventListener('click', async () => {
-  letChoose(false);
-  lost = null;
-  openSound();
-  const playing = await startFlow.start(() => camera.open(Listener.isSupported), () => play(true));
-  if (playing) return;
-  camera.close();
-  letChoose(true);
-});
-
-mouseButton.addEventListener('click', () => {
-  openSound();
-  // The camera or the detector may still be on their way.
-  watch.detector.dispose();
-  camera.close();
-  play(false);
-});
-
-/**
- * The detector says that it is ready, and then its first answer takes seconds while the
- * graphics card prepares. That wait goes here and not with the hands already in the air.
- */
-async function prepareDetector(onProgress: (progress: DetectorProgress) => void): Promise<void> {
-  const { detector } = watch;
-  // What stopped before says nothing about the one that starts now.
-  lost = null;
-  await detector.init((progress) => { if (progress.phase !== 'ready') onProgress(progress); });
-  const answersBefore = detector.resultCount;
-  let waitedMs = 0;
-  // Without a time limit while there is no image: the person may be answering about the camera.
-  // If they say no, it stays ready for the next time that they press.
-  while (
-    !lost && !hint && watch.detector === detector && detector.resultCount === answersBefore && waitedMs < LONGEST_WARM_UP_MS
-  ) {
-    if (camera.isLive) {
-      detector.pump(video, performance.now());
-      waitedMs += WARM_UP_STEP_MS;
-    }
-    await new Promise((resolve) => setTimeout(resolve, WARM_UP_STEP_MS));
-  }
-  if (lost) {
-    // The next try starts another one.
-    detector.dispose();
-    const reason = 'It stopped before the game started';
-    throw lost === 'detectorLost' ? new DetectorStartError(reason) : new Error(reason);
-  }
-  onProgress({ phase: 'ready' });
-}
+// --- Playing -----------------------------------------------------------------
 
 function openSound(): void {
   sounds ??= new Sounds(new AudioContext());
@@ -342,7 +235,6 @@ function play(withCamera: boolean): void {
   lost = null;
   document.body.classList.add('playing');
   document.body.classList.toggle('with-camera', withCamera);
-  startEl.inert = true;
   fitStage();
   lab.isOverHead = withCamera && watch.playWith === 'head';
   lab.reset();
@@ -350,12 +242,14 @@ function play(withCamera: boolean): void {
   else playWithMouse(hint);
 }
 
-function goOnWithout(what: NonNullable<typeof lost>): void {
+function goOnWithout(what: Lost): void {
+  if (!hint) {
+    start.lose(what);
+    return;
+  }
   lost = what;
   document.body.classList.remove('with-camera');
-  if (!hint) return;
-  camera.close();
-  watch.detector.dispose();
+  start.release();
   playWithMouse(hint);
 }
 
@@ -444,8 +338,7 @@ addEventListener('resize', fitStage);
 video.addEventListener('resize', fitStage);
 addEventListener('pagehide', () => {
   listener.stop();
-  camera.close();
-  watch.detector.dispose();
+  start.release();
 });
 // Coming back with the browser's own arrow shows the page as it was, without its camera.
 addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
