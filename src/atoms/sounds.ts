@@ -1,6 +1,5 @@
 /** Every sound is made here, with no files to download. */
 import type { LabEvent } from './lab';
-import { IN_HAND_S } from './water';
 
 interface Tone {
   readonly type: OscillatorType;
@@ -69,9 +68,11 @@ export class Sounds {
       case 'bounced':
         this.tone(THUD, 0);
         break;
-      case 'poured':
+      case 'becameWater':
         // It is heard when it falls, not while it is still in the hand.
-        this.rush(POUR, IN_HAND_S - POUR.swellS / 2);
+        break;
+      case 'spilled':
+        this.rush(POUR, 0);
         break;
       case 'candle':
         this.rush(event.state === 'out' ? HISS : event.state === 'fed' ? WHOOSH : MATCH, 0);

@@ -18,6 +18,8 @@ export class Hint {
   canSpeak = true;
   hasHand = false;
   isWaitingForHand = false;
+  /** There is water in the hand, and it stays there. */
+  holdsWater = false;
   /** What is in the hand does something if it gets close to the candle. */
   hasGas = false;
   private readonly done = new Set<LabEvent['type']>();
@@ -33,6 +35,8 @@ export class Hint {
   }
 
   learn(event: LabEvent): void {
+    // Water that falls on its own teaches nobody how to pour it.
+    if (event.type === 'spilled' && !event.wasTilted) return;
     this.done.add(event.type);
   }
 
@@ -77,6 +81,7 @@ export class Hint {
       if (speaks && this.confusedS > NOT_UNDERSTOOD_S) return 'notUnderstood';
       return speaks ? 'say' : 'press';
     }
+    if (this.holdsWater && !this.done.has('spilled')) return 'tilt';
     if (!this.done.has('bonded')) return speaks ? 'sayAnother' : 'pressAnother';
     if (this.hasGas && !this.done.has('gas')) return 'gas';
     return null;

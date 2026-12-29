@@ -120,7 +120,7 @@ function callAtom(symbol: ElementSymbol): void {
 
 function createView(): LabView | null {
   try {
-    return new LabView(canvas, lab);
+    return new LabView(canvas);
   } catch (err) {
     console.error(err);
     return null;
@@ -332,6 +332,7 @@ function frame(nowMs: number): void {
     hint.hasHand = lab.hand.palm.present;
     hint.isWaitingForHand = lab.hand.isWaitingForHand;
     hint.hasGas = lab.hasGas;
+    hint.holdsWater = lab.water.isHeld;
     // The person waits in real time, also when the drawing cannot keep up. Another tab does not count.
     hint.step(Math.min(LONGEST_WAIT_S, passedS));
     paintHint();

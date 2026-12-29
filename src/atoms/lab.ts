@@ -11,7 +11,10 @@ import { Water } from './water';
 
 export type LabEvent =
   | HandEvent
-  | { readonly type: 'poured' }
+  /** The molecule turned into water, that is still in the hand. */
+  | { readonly type: 'becameWater' }
+  /** Water starts to pour from the hand. `wasTilted`: it was quiet there, and turning the hand did it. */
+  | { readonly type: 'spilled'; readonly wasTilted: boolean }
   /** A gas went into the flame. */
   | { readonly type: 'gas'; readonly formula: GasFormula; readonly from: Vector3 }
   | { readonly type: 'candle'; readonly state: CandleState };
@@ -48,16 +51,19 @@ export class Lab {
   constructor(onEvent: (event: LabEvent) => void) {
     this.onEvent = onEvent;
     this.hand = new InHand((event) => {
-      if (event.type === 'appeared' && event.body === this.hand.body) this.highestY = -Infinity;
+      if (event.type === 'appeared' && event.body === this.hand.body) {
+        this.highestY = -Infinity;
+        this.water.giveWay();
+      }
       onEvent(event);
     });
     this.candle = new Candle((state) => onEvent({ type: 'candle', state }));
-    this.water = new Water(() => this.candle.putOut());
+    this.water = new Water(() => this.candle.putOut(), (wasTilted) => onEvent({ type: 'spilled', wasTilted }));
   }
 
   /** Something is in the palm, or about to fall from it: another hand must not take it away. */
   get isHandBusy(): boolean {
-    return this.hand.body !== null || this.water.puddles.length > 0;
+    return this.hand.body !== null || this.water.isInHand;
   }
 
   get hasGas(): boolean {
@@ -102,8 +108,8 @@ export class Lab {
     centreOf(body, _centre);
     this.hand.takeOut();
     if (formula === WATER) {
-      this.water.hold(_centre, this.hand.palm);
-      this.onEvent({ type: 'poured' });
+      this.water.hold(_centre, this.hand.palm, this.isOverHead);
+      this.onEvent({ type: 'becameWater' });
     } else if (formula !== undefined && isGas(formula)) {
       this.gases.push({ formula, leftS: GAS_TRAVEL_S });
       this.onEvent({ type: 'gas', formula, from: _centre.clone() });

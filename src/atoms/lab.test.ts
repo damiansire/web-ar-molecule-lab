@@ -47,6 +47,12 @@ function moveTo(to: { x: number; y: number }, seconds = 0.5): void {
   }
 }
 
+/** 0 is a palm that looks up, and 90 one that looks to the right. */
+function tilt(degrees: number): void {
+  const angle = (degrees * Math.PI) / 180;
+  lab.hand.palm.facing.set(Math.sin(angle), Math.cos(angle), 0);
+}
+
 /** Names the atoms one by one, waiting for each to bond. */
 function say(...symbols: AtomSymbol[]): void {
   for (const symbol of symbols) {
@@ -229,7 +235,7 @@ describe('what each molecule does', () => {
     say('O', 'H', 'H');
     expect(lab.candle.state).toBe('burning');
     wait(SHOWN_S + IN_HAND_S + 0.6);
-    expect(count('poured')).toBe(1);
+    expect(count('becameWater')).toBe(1);
     expect(lab.hand.body).toBeNull();
     expect(lab.candle.state).toBe('out');
     wait(RELIGHT_S);
@@ -244,11 +250,100 @@ describe('what each molecule does', () => {
     expect(lab.candle.state).toBe('out');
   });
 
+  it('a flat palm holds the water until it is tilted, and there is a moment to say so', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S + 0.9);
+    expect(lab.water.isHeld).toBe(true);
+    expect(count('spilled')).toBe(0);
+    lab.hand.palm.facing.set(-Math.SQRT1_2, Math.SQRT1_2, 0);
+    wait(1);
+    expect(lab.water.isHeld).toBe(false);
+    expect(events.filter((event) => event.type === 'spilled' && event.wasTilted)).toHaveLength(1);
+  });
+
+  it('tells once that the water left, also when all of it falls at the same time', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S);
+    lab.hand.palm.facing.set(0, -1, 0);
+    wait(0.5);
+    expect(lab.water.isInHand).toBe(false);
+    expect(count('spilled')).toBe(1);
+  });
+
+  it('tells every time that water leaves the hand', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S);
+    tilt(40);
+    wait(0.35);
+    tilt(0);
+    wait(0.6);
+    expect(count('spilled')).toBe(1);
+    expect(lab.water.bowl.volume).toBeGreaterThan(0.5);
+    tilt(40);
+    wait(0.6);
+    expect(count('spilled')).toBe(2);
+  });
+
+  it('a jolt spills water, and nobody learns from it how to pour', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S + 0.9);
+    moveTo({ x: 3, y: 1 }, 0.3);
+    wait(0.5);
+    const told = events.flatMap((event) => (event.type === 'spilled' ? [event.wasTilted] : []));
+    expect(told.length).toBeGreaterThan(0);
+    expect(told).not.toContain(true);
+  });
+
+  it('drops that fall between the fingers are not somebody pouring', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S + 8);
+    expect(lab.water.isInHand).toBe(false);
+    expect(count('spilled')).toBe(0);
+  });
+
+  it('tells nothing if the hand was tilted and no water fell', () => {
+    for (let degrees = 16; degrees <= 32; degrees += 0.5) {
+      lab.reset();
+      events.length = 0;
+      holdOut({ x: -3, y: 1 });
+      lab.hand.palm.facing.set(0, 1, 0);
+      say('O', 'H', 'H');
+      wait(SHOWN_S + IN_HAND_S);
+      tilt(degrees);
+      wait(0.4);
+      tilt(0);
+      wait(0.2);
+      const fell = lab.water.stream.pieces.some(({ alive }) => alive);
+      if (!fell) expect(count('spilled'), `at ${degrees} degrees`).toBe(0);
+    }
+  });
+
+  it('water in a palm falls when the next atom needs it', () => {
+    holdOut({ x: -3, y: 1 });
+    lab.hand.palm.facing.set(0, 1, 0);
+    say('O', 'H', 'H');
+    wait(SHOWN_S + IN_HAND_S + 0.9);
+    say('C');
+    expect(symbols()).toBe('C');
+    wait(0.6);
+    expect(lab.water.isInHand).toBe(false);
+  });
+
   it('water far from the candle leaves it burning', () => {
     holdOut({ x: -3, y: 1 });
     say('O', 'H', 'H');
     wait(SHOWN_S + 2);
-    expect(count('poured')).toBe(1);
+    expect(count('becameWater')).toBe(1);
     expect(lab.candle.state).toBe('burning');
   });
 
@@ -256,7 +351,7 @@ describe('what each molecule does', () => {
     holdOut({ x: 0, y: CANDLE.waxTop - 0.8 });
     say('O', 'H', 'H');
     wait(SHOWN_S + IN_HAND_S + 0.6);
-    expect(count('poured')).toBe(1);
+    expect(count('becameWater')).toBe(1);
     expect(lab.candle.state).toBe('burning');
   });
 
@@ -275,7 +370,7 @@ describe('what each molecule does', () => {
     (['O', 'H', 'H', 'C', 'O'] as const).forEach((symbol) => lab.hand.name(symbol));
     wait(5);
     expect(madeFormulas()).toEqual(['H₂O']);
-    expect(count('poured')).toBe(1);
+    expect(count('becameWater')).toBe(1);
     expect(symbols()).toBe('CO');
   });
 

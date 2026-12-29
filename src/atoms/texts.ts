@@ -17,7 +17,7 @@ export interface PageTexts {
   readonly detectorLost: string;
   readonly hearing: Readonly<Record<Exclude<Hearing, 'off'>, string>>;
   readonly hints: Readonly<Record<
-    | 'showHand' | 'say' | 'sayAnother' | 'press' | 'pressAnother' | 'gas' | 'notYet' | 'cannotHear'
+    | 'showHand' | 'say' | 'sayAnother' | 'press' | 'pressAnother' | 'tilt' | 'gas' | 'notYet' | 'cannotHear'
     | 'notUnderstood',
     string
   >>;
@@ -44,6 +44,7 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
       sayAnother: 'Decí otro átomo y se engancha',
       press: 'Tocá un átomo de la tabla',
       pressAnother: 'Tocá otro átomo y se engancha',
+      tilt: 'Incliná la mano y se vuelca',
       gas: 'Acercalo a la vela',
       notYet: 'Por ahora hay hidrógeno, oxígeno y carbono',
       cannotHear: 'No te escucho. Fijate el micrófono, o tocá los átomos en la tabla',
@@ -73,6 +74,7 @@ export const TEXTS: Readonly<Record<PageLang, PageTexts>> = {
       sayAnother: 'Say another atom and it bonds',
       press: 'Press an atom in the table',
       pressAnother: 'Press another atom and it bonds',
+      tilt: 'Tilt your hand to pour it',
       gas: 'Bring it close to the candle',
       notYet: 'For now there are hydrogen, oxygen and carbon',
       cannotHear: 'I cannot hear you. Check the microphone, or press the atoms in the table',
