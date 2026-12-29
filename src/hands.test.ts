@@ -7,6 +7,7 @@ import {
   WORKER_RESULT_TIMEOUT_MS,
   resolveHandSlots,
   type Hand,
+  type HandTrackerDeps,
 } from './hands';
 import type { MainToWorkerMessage, WorkerToMainMessage } from './hands-worker-protocol';
 import { DetectorDownloadError, DetectorStartError } from './media-errors';
@@ -122,7 +123,7 @@ describe('HandTracker.init', () => {
   });
 
   /** A tracker whose download stays open until the test finishes it. */
-  function setup() {
+  function setup(deps: Pick<HandTrackerDeps, 'workerInitTimeoutMs' | 'trackingConfidence'> = {}) {
     const workers: FakeWorker[] = [];
     const phases: DetectorProgress['phase'][] = [];
     let finish!: (files: ModelFiles) => void;
@@ -139,6 +140,7 @@ describe('HandTracker.init', () => {
       },
       downloadFiles: download,
       createSyncLandmarker: startSync,
+      ...deps,
     });
     return {
       tracker, workers, phases, download, startSync,
@@ -174,8 +176,26 @@ describe('HandTracker.init', () => {
     await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS);
     await ready;
     expect(workers[0].terminated).toBe(true);
-    expect(startSync).toHaveBeenCalledWith(FILES);
+    expect(startSync).toHaveBeenCalledWith(FILES, undefined);
     expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page can give the worker more time before giving up on it', async () => {
+    const { init, finish, workers } = setup({ workerInitTimeoutMs: WORKER_INIT_TIMEOUT_MS * 3 });
+    const ready = init();
+    await finish();
+    await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS * 3 - 1);
+    expect(workers[0].terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await ready;
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it('a page can ask to go on seeing the hands that are hard to see', async () => {
+    const { init, finish, workers } = setup({ trackingConfidence: 0.3 });
+    void init();
+    await finish();
+    expect(workers[0].posted).toEqual([{ type: 'init', files: FILES, trackingConfidence: 0.3 }]);
   });
 
   it('a worker whose script does not load does not wait for the limit', async () => {

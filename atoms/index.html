@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Molecule Lab</title>
+  </head>
+  <body>
+    <main id="stage">
+      <video id="camera" playsinline muted></video>
+      <div class="shade"></div>
+      <canvas id="lab"></canvas>
+    </main>
+
+    <aside id="panel">
+      <div id="table" role="group" aria-label="Periodic table"></div>
+      <p id="hint" role="status"></p>
+      <p id="hearing" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+        </svg>
+        <span id="heard"></span>
+      </p>
+    </aside>
+    <button id="reset" type="button">Start over</button>
+    <div id="langs" class="langs" role="group" aria-label="Language / Idioma"></div>
+
+    <section id="start" aria-labelledby="title">
+      <div class="card">
+        <h1 id="title">Molecule Lab</h1>
+        <p id="lead">Hold out your hand, say an atom and it appears there.</p>
+        <p id="speak"><span id="speak-in">I will speak</span> <span id="start-langs" class="langs" role="group" aria-labelledby="speak-in"></span></p>
+        <button id="start-camera" type="button">Turn on the camera and the microphone</button>
+        <button id="start-mouse" type="button">No camera, use the mouse</button>
+        <progress id="progress" max="1" value="0" hidden></progress>
+        <p id="status" role="status"></p>
+        <p id="privacy">The video never leaves your computer.</p>
+      </div>
+    </section>
+
+    <script type="module" src="/src/atoms/page.ts"></script>
+  </body>
+</html>

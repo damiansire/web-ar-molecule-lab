@@ -56,6 +56,27 @@ The molecules you create are ingredients for new recipes. For example:
 You craft the intermediates first, then combine them. The inventory is persistent: your
 progress survives a page reload.
 
+## Atoms in your hand (experiment)
+
+A second page, `/atoms/`, tries another way to play, without the cauldron. You see yourself with a
+periodic table and a lit candle.
+
+- **Hold out your hand and name an atom:** hydrogen, oxygen or carbon. It appears in your palm.
+- **Name another one and it bonds** with what you already have, using all the bonds that both have
+  free: two oxygens end up with a double bond. Every atom shows the ones it has left.
+- **When no bond is free the molecule is finished,** and three of them do something: water falls
+  from your hand and puts out the candle under it, oxygen makes the flame grow, and carbon dioxide
+  puts it out. The candle lights itself again after a few seconds.
+- **Say in which language you will speak,** Spanish or English: the browser only understands the one
+  it expects. A name that it almost got right counts too.
+- **No voice?** Press the atoms in the table. **No camera?** Drag what you made with the mouse.
+
+The video stays on your computer. The voice goes through the speech recognition of the browser, which
+may send the audio to its company. It works in Chrome; Edge 159 returned empty text in our test, and
+then the page says so. It is made for a computer; phones have not been looked at yet. The code is in
+`src/atoms/`: `lab.ts` is the whole experiment without a screen, `palms.ts` finds the hand,
+`listener.ts` hears the names, and `view/` draws it all.
+
 ## Chemistry
 
 - **Elements (9):** H · O · C · N · S · P · F · Na · Cl
