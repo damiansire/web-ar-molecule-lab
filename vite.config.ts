@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { readdirSync, statSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -63,6 +64,8 @@ export default defineConfig({
   // dominio. Sin este base, los assets se referencian como /assets/... y dan 404.
   base: '/web-ar-molecule-lab/',
   plugins: [cspMeta()],
+  // In the tests a stylesheet is empty unless it is here: some of them read these two.
+  test: { css: { include: [/\/atoms\/(page|start\/start)\.css/] } },
   build: {
     rolldownOptions: {
       input: ['index.html', 'atoms/index.html'],

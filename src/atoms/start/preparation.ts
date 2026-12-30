@@ -2,7 +2,7 @@
  * Gets the camera and the detector ready, and lets go of both if the person changes their mind:
  * nothing that was cancelled can start the game, nor say that it failed.
  */
-import { DetectorStartError } from '../../media-errors';
+import { DetectorStartError, startFailureKey } from '../../media-errors';
 import { StartFlow } from '../../start-flow';
 import type { DetectorProgress, StartState } from '../../start-status';
 import type { Camera } from '../camera';
@@ -87,7 +87,13 @@ export class Preparation {
     const { camera, video, watch: { detector } } = this.parts;
     // What stopped before says nothing about the one that starts now.
     this.lost = null;
-    await detector.init((progress) => { if (progress.phase !== 'ready') onProgress(progress); });
+    try {
+      await detector.init((progress) => { if (progress.phase !== 'ready') onProgress(progress); });
+    } catch (cause) {
+      // Without a reason of its own the person would be told to look at the camera.
+      if (startFailureKey(cause) !== 'statusErr') throw cause;
+      throw new DetectorStartError('The detector failed without saying why', { cause });
+    }
     const answersBefore = detector.resultCount;
     let waitedMs = 0;
     // Without a time limit while there is no image: the person may be answering about the camera.

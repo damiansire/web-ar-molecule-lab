@@ -98,6 +98,16 @@ describe('Preparation', () => {
     expect(detector.init).toHaveBeenCalledTimes(2);
   });
 
+  it('does not blame the camera for a detector that fails without saying why', async () => {
+    const { preparation, detector, allow } = setup();
+    detector.init.mockRejectedValue(new Error('no worker'));
+    const ready = preparation.start(true);
+    allow();
+    await settle();
+    expect(await ready).toBe(false);
+    expect(preparation.state).toMatchObject({ cameraFailure: null, detectorFailure: 'statusErrDetector' });
+  });
+
   it('a wait that was cancelled does not touch the detector of the next try', async () => {
     const { preparation, detector, allow } = setup();
     void preparation.start(true);
