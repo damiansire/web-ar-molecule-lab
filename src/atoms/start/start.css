@@ -1,0 +1,965 @@
+/*
+ * --u is a hundredth of the height of the window, like the candle, so that they always fit together. In
+ * one narrower than 16:9 it is a hundredth of the height that a 16:9 one as wide would have.
+ * --c is a hundredth of the room where the candle is: `page.ts` says how much.
+ * Neither of them changes with the zoom of the browser: that is why every letter has a smallest size in rem.
+ */
+#start {
+  --u: min(1vh, 9vw / 16);
+  /* From the middle to the drawings at the sides. */
+  --col: clamp(52 * var(--u), 31vw, 70 * var(--u));
+  /* From the middle to the one that was chosen, on its left, and to what is said next to it. */
+  --aside: calc(46 * var(--u));
+  --talk: calc(9 * var(--u));
+  --night: #101734;
+  --ember: #241304;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  font-family: ui-rounded, 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  transition: opacity 0.4s ease, visibility 0s 0.4s;
+}
+
+.playing #start {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#start [hidden] {
+  display: none;
+}
+
+#start svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+#start .shared-colors {
+  position: absolute;
+  width: 0;
+}
+
+#start button {
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#start button:focus-visible {
+  outline: calc(0.45 * var(--u)) solid #fff;
+  outline-offset: calc(0.45 * var(--u));
+}
+
+/* --- What this is --- */
+
+#welcome {
+  position: absolute;
+  top: calc(4.6 * var(--u));
+  inset-inline: 1rem;
+  text-align: center;
+}
+
+#title,
+#question {
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.022em;
+  text-shadow: 0 0.05em 0 rgba(25, 8, 40, 0.75), 0 0.2em 0.6em rgba(25, 8, 40, 0.5);
+}
+
+#title {
+  font-size: max(2.6rem, 6 * var(--u));
+}
+
+#lead,
+#note {
+  margin: calc(1.1 * var(--u)) 0 0;
+  color: #c9d3e4;
+  font-size: max(1.1rem, 2.6 * var(--u));
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* An atom with the letter of its name. */
+.ball {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.04em;
+  /* A small letter is lower than the middle of its line. */
+  padding-bottom: 0.3em;
+  border-radius: 50%;
+  vertical-align: 0.16em;
+  background: radial-gradient(circle at 36% 28%, #ffd0c4, #ff6b6b 34%, #e04452 78%, #b02d46);
+  color: #2b0b16;
+  font-size: 0.76em;
+  line-height: 0;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+
+/* --- The three ways to play --- */
+
+.way {
+  position: absolute;
+  top: calc(18.5 * var(--u));
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: calc(42 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: calc(4 * var(--u));
+  background: none;
+  transform: translate(calc(-50% + var(--x)), var(--y)) scale(var(--size, 1));
+  transform-origin: 50% 0;
+  transition: transform 0.55s cubic-bezier(0.3, 1.2, 0.4, 1), opacity 0.25s;
+}
+
+.way.hand {
+  --x: calc(-1 * var(--col));
+  --y: calc(7 * var(--u));
+}
+
+.way.head {
+  --x: 0px;
+  --y: 0px;
+}
+
+.way.mouse {
+  --x: var(--col);
+  --y: calc(7 * var(--u));
+}
+
+.way .drawing {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  pointer-events: none;
+}
+
+.way .way-name {
+  margin-top: calc(0.8 * var(--u));
+  padding: calc(0.45 * var(--u)) calc(2.4 * var(--u)) calc(0.7 * var(--u));
+  border: 2px solid rgba(190, 210, 240, 0.32);
+  border-radius: 99vh;
+  background: var(--night);
+  font-size: max(1.25rem, 2.9 * var(--u));
+  font-weight: 750;
+  line-height: 1.2;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.way:hover .way-name,
+.way:focus-visible .way-name {
+  border-color: var(--flame);
+  background: var(--flame);
+  color: var(--ember);
+}
+
+.way .way-needs {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-top: calc(0.8 * var(--u));
+  color: #c9d3e4;
+  font-size: max(0.86rem, 1.95 * var(--u));
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+#start .icon {
+  flex: none;
+  width: auto;
+  height: 0.95em;
+  fill: currentColor;
+}
+
+#start .icon .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#start .icon .no {
+  display: none;
+}
+
+#start .mouse .icon .no {
+  display: inline;
+  stroke: var(--flame);
+}
+
+/* The one that was chosen comes to the left, and what comes next is said on its right. */
+#start:not([data-step='choosing']) .way {
+  opacity: 0;
+}
+
+#start:is([data-step='language'], [data-step='voiceless'], [data-step='waiting']) .way.chosen {
+  --x: calc(-1 * var(--aside));
+  --y: calc(-0.5 * var(--u));
+  --size: 1.36;
+  opacity: 1;
+}
+
+#start:not([data-step='choosing']) :is(.way-name, .way-needs) {
+  opacity: 0;
+}
+
+#start.touch .mouse :is(.device, .arrow) {
+  display: none;
+}
+
+#start:not(.touch) .mouse .finger {
+  display: none;
+}
+
+.bubble,
+.called-tile,
+.press,
+.click {
+  opacity: 0;
+}
+
+.bubble {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.head .bubble {
+  transform-origin: 0 100%;
+}
+
+.bow {
+  transform-origin: 280px 380px;
+}
+
+.eye {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+}
+
+/* --- For who already played: the candlestick is the button --- */
+
+#candlestick-back,
+#go-on {
+  position: fixed;
+  bottom: calc(0.8 * var(--c));
+  left: 50%;
+  /* As wide as the candle asks for, but never less than what is written on it. */
+  width: max(15.5rem, 56 * var(--c));
+  translate: -50% 0;
+}
+
+/* Under the canvas, and so behind the candle. */
+#candlestick-back {
+  z-index: 1;
+  display: none;
+}
+
+.as-last-time #candlestick-back {
+  display: block;
+}
+
+#candlestick-back svg,
+#go-on svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+#go-on {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ember);
+}
+
+/* On the brass. */
+#go-on .label {
+  position: absolute;
+  inset: 27% 12% 20%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#go-on strong {
+  font-size: max(1.2rem, 3.3 * var(--c));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+#go-on small {
+  font-size: max(0.82rem, 2 * var(--c));
+  font-weight: 650;
+}
+
+#go-on:hover .brass {
+  filter: brightness(1.1);
+}
+
+#go-on:active {
+  transform: translateY(calc(0.4 * var(--c)));
+}
+
+#start #go-on:focus-visible {
+  outline: none;
+}
+
+#go-on:focus-visible .brass {
+  stroke: #fff;
+  stroke-width: 9;
+}
+
+#promise {
+  position: absolute;
+  bottom: calc(5 * var(--u));
+  /* Past the end of the candlestick, that in a squarer window is wider than the drawings say. */
+  left: calc(50% + max(34 * var(--u), 29 * var(--c)));
+  right: calc(3 * var(--u));
+  display: grid;
+  grid-template-columns: calc(8 * var(--u)) 1fr;
+  align-items: center;
+  gap: calc(2 * var(--u));
+  max-width: calc(51 * var(--u));
+}
+
+#promise p {
+  margin: 0;
+  color: #c9d3e4;
+  font-size: max(0.88rem, 2 * var(--u));
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* --- One thing at a time --- */
+
+/* As high as the drawing at its left, and in the middle of it, however much there is to say. */
+#talk {
+  position: absolute;
+  top: calc(16 * var(--u));
+  left: calc(50% + var(--talk));
+  display: grid;
+  align-content: safe center;
+  justify-items: start;
+  width: calc(75 * var(--u));
+  height: calc(54 * var(--u));
+}
+
+/* Its text has one line or two, and what is under it stays where it is. */
+#start[data-step='waiting'] #note {
+  min-height: 2lh;
+}
+
+#question {
+  font-size: max(2.2rem, 5 * var(--u));
+  outline: none;
+  text-wrap: balance;
+}
+
+/* What the person will say. Each one is written in its own language. */
+#spoken {
+  display: grid;
+  justify-self: stretch;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(3 * var(--u));
+  margin-top: calc(4.2 * var(--u));
+}
+
+#spoken button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: calc(0.5 * var(--u));
+  padding: calc(2 * var(--u)) calc(1 * var(--u)) calc(2.3 * var(--u));
+  border: 0;
+  border-radius: calc(5 * var(--u));
+  background: #fff6e6;
+  box-shadow: 0 calc(0.8 * var(--u)) 0 #b98a5a;
+  color: #24162f;
+  transition: transform 0.2s cubic-bezier(0.3, 1.75, 0.5, 1);
+}
+
+/* The tail, and the edge under it. */
+#spoken button::before,
+#spoken button::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px);
+  left: calc(6 * var(--u));
+  width: calc(4.4 * var(--u));
+  height: calc(3 * var(--u));
+  background: #fff6e6;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+#spoken button::before {
+  top: calc(100% + 0.8 * var(--u) - 1px);
+  background: #b98a5a;
+}
+
+#spoken strong {
+  font-size: max(2rem, 4.8 * var(--u));
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+#spoken strong .ball {
+  font-size: 0.86em;
+}
+
+#spoken button > span {
+  font-size: max(0.95rem, 2.2 * var(--u));
+  font-weight: 650;
+}
+
+#spoken button:hover {
+  transform: translateY(calc(-0.6 * var(--u)));
+}
+
+#spoken button:active {
+  transform: translateY(calc(0.4 * var(--u)));
+}
+
+#privacy {
+  display: grid;
+  justify-self: stretch;
+  grid-template-columns: calc(9 * var(--u)) 1fr 1.2fr;
+  gap: calc(2.2 * var(--u));
+  margin-top: calc(6.5 * var(--u));
+}
+
+#privacy p {
+  margin: 0;
+  color: #c9d3e4;
+  font-size: max(0.92rem, 2.1 * var(--u));
+  line-height: 1.42;
+}
+
+#privacy span {
+  display: block;
+  text-wrap: balance;
+}
+
+#privacy strong {
+  display: block;
+  margin-bottom: 0.25em;
+  color: var(--ink);
+  font-size: 1.24em;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+#privacy.without-voice #privacy-voice {
+  display: none;
+}
+
+/* --- While it gets ready --- */
+
+#progress {
+  appearance: none;
+  display: block;
+  width: calc(62 * var(--u));
+  height: calc(1.7 * var(--u));
+  margin-top: calc(2.6 * var(--u));
+  overflow: hidden;
+  border: 2px solid rgba(190, 210, 240, 0.4);
+  border-radius: 99vh;
+  background: var(--night);
+}
+
+#progress::-webkit-progress-bar {
+  background: none;
+}
+
+#progress::-webkit-progress-value {
+  border-radius: 99vh;
+  background: linear-gradient(90deg, #c4531f, #ffb057 70%, #ffe2a4);
+}
+
+#progress::-moz-progress-bar {
+  border-radius: 99vh;
+  background: linear-gradient(90deg, #c4531f, #ffb057 70%, #ffe2a4);
+}
+
+#progress:indeterminate {
+  background: repeating-linear-gradient(115deg, #7a431d 0 1.2em, var(--night) 1.2em 2.4em);
+}
+
+#browser-question {
+  width: calc(36 * var(--u));
+  margin-top: calc(3.6 * var(--u));
+}
+
+#lesson {
+  margin-top: calc(4.6 * var(--u));
+}
+
+#lesson h3 {
+  margin: 0;
+  color: var(--flame);
+  font-size: max(1.1rem, 2.6 * var(--u));
+  font-weight: 750;
+}
+
+#lesson ol {
+  margin: calc(1.4 * var(--u)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#lesson li {
+  margin-top: calc(1 * var(--u));
+  color: #a9b6cd;
+  font-size: max(1.4rem, 3.3 * var(--u));
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  transition: color 0.3s;
+}
+
+#lesson li.now {
+  color: #fff;
+}
+
+#ways-out {
+  display: flex;
+  gap: calc(2 * var(--u));
+  margin-top: calc(4.6 * var(--u));
+}
+
+#ways-out button,
+#agree {
+  padding: calc(1.2 * var(--u)) calc(3 * var(--u)) calc(1.4 * var(--u));
+  border: 2px solid rgba(190, 210, 240, 0.4);
+  border-radius: 99vh;
+  background: var(--night);
+  font-size: max(1.1rem, 2.5 * var(--u));
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+#agree {
+  margin-top: calc(4.2 * var(--u));
+}
+
+#start :is(#retry, #agree) {
+  border-color: var(--flame);
+  background: var(--flame);
+  color: var(--ember);
+}
+
+#ways-out button:hover,
+#agree:hover {
+  filter: brightness(1.15);
+}
+
+#trouble {
+  position: absolute;
+  top: calc(21 * var(--u));
+  left: calc(50% - var(--aside));
+  width: calc(42 * var(--u));
+  transform: translateX(-50%);
+}
+
+/* --- The corners --- */
+
+#back,
+#start-langs {
+  position: absolute;
+  top: calc(3 * var(--u));
+}
+
+#back {
+  left: calc(3 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.55em 1.1em 0.6em 0.9em;
+  border: 2px solid rgba(190, 210, 240, 0.4);
+  border-radius: 99vh;
+  background: var(--night);
+  font-size: max(0.94rem, 2.1 * var(--u));
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+#back:hover {
+  filter: brightness(1.3);
+}
+
+#start-langs {
+  right: calc(3 * var(--u));
+}
+
+#start-langs button {
+  font-size: max(0.86rem, 1.9 * var(--u));
+}
+
+/* It is only heard. */
+#status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- What moves on its own --- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Behind the game they would go on, although nobody sees them. */
+  body:not(.playing) .way .drawing {
+    animation: breathe 2.8s ease-in-out infinite alternate;
+  }
+
+  body:not(.playing) .way.head .drawing {
+    animation-delay: -1.1s;
+  }
+
+  body:not(.playing) .way.mouse .drawing {
+    animation-delay: -2s;
+  }
+
+  body:not(.playing) .eye {
+    animation: blink 5.3s infinite;
+  }
+
+  body:not(.playing) #progress:indeterminate {
+    animation: wait 1.1s ease-in-out infinite alternate;
+  }
+
+  #welcome,
+  #question,
+  #note,
+  #promise,
+  #spoken,
+  #privacy,
+  #agree,
+  #lesson,
+  #browser-question,
+  #ways-out,
+  #trouble svg {
+    animation: arrive 0.4s ease-out backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #start * {
+    transition: none;
+  }
+}
+
+@keyframes breathe {
+  from {
+    transform: translateY(0.5%);
+  }
+  to {
+    transform: translateY(-0.7%);
+  }
+}
+
+@keyframes blink {
+  0%,
+  95.5%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes wait {
+  from {
+    opacity: 0.45;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(1.6 * var(--u)));
+  }
+}
+
+/*
+ * --- Where it does not fit side by side: a phone, a small window or a big zoom ---
+ * Under 64rem by 36rem, that is 16:9, the smallest sizes of the letters leave no room for the drawings.
+ */
+
+@media (max-aspect-ratio: 1/1), (max-width: 63.99rem), (max-height: 35.99rem) {
+  /* One thing under the other, over the candle: what does not fit is reached going down, and nothing covers it. */
+  #start {
+    --u: 0.45rem;
+    --high: calc(100dvh - 34 * var(--c));
+    inset: 0 0 calc(34 * var(--c));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3.6rem 1rem 0.5rem;
+    overflow: hidden auto;
+  }
+
+  #welcome,
+  .way,
+  #promise,
+  #talk,
+  #trouble {
+    position: static;
+    width: 100%;
+    height: auto;
+    transform: none;
+  }
+
+  #title {
+    font-size: clamp(1.7rem, 7.6vw, 2.6rem);
+  }
+
+  #lead,
+  #note {
+    margin-top: 0.4rem;
+    font-size: clamp(1rem, 4vw, 1.2rem);
+  }
+
+  /* The drawings take what the words leave, so that the choices are seen without going down. */
+  #ways {
+    --words: 15rem;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    width: 100%;
+    max-width: 60rem;
+    margin-top: 0.8rem;
+  }
+
+  .as-last-time #ways {
+    --words: 18.5rem;
+  }
+
+  .way .drawing {
+    width: clamp(5rem, var(--high) - var(--words), 16rem);
+    height: clamp(5rem, var(--high) - var(--words), 16rem);
+  }
+
+  .way .way-name {
+    margin-top: 0.4rem;
+    padding: 0.3rem 1.1rem 0.4rem;
+    font-size: clamp(1.15rem, 5vw, 1.4rem);
+  }
+
+  .way .way-needs {
+    margin-top: 0.4rem;
+    font-size: clamp(0.82rem, 3.4vw, 0.95rem);
+    white-space: normal;
+  }
+
+  #start[data-step='choosing'] :is(.bubble, .called-tile) {
+    display: none;
+  }
+
+  #start:not([data-step='choosing']) :is(.way:not(.chosen), .way-name, .way-needs) {
+    display: none;
+  }
+
+  #start:not([data-step='choosing']) {
+    padding-block: 3.3rem 0.3rem;
+  }
+
+  /* The drawing takes what the words leave, whatever they need in this phone and in this language. */
+  #start:not([data-step='choosing']) #ways {
+    flex: 0 1 16rem;
+    grid-template: minmax(0, 1fr) / 1fr;
+    min-height: 5rem;
+    margin-top: 0;
+  }
+
+  #start:not([data-step='choosing']) .way.chosen {
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+  }
+
+  #start:not([data-step='choosing']) .way.chosen :is(.drawing, .drawing svg) {
+    width: 100%;
+    height: 100%;
+  }
+
+  #start:is([data-step='failed'], [data-step='undrawable']) #ways {
+    display: none;
+  }
+
+  #trouble {
+    width: clamp(5rem, var(--high) - 19rem, 11rem);
+    margin: 0 auto;
+  }
+
+  #promise {
+    grid-template-columns: 2.8rem 1fr;
+    gap: 0.8rem;
+    max-width: 34rem;
+    margin: 0.9rem auto 0;
+  }
+
+  #promise p {
+    font-size: 0.86rem;
+    line-height: 1.38;
+  }
+
+  #talk {
+    display: block;
+    /* Some browsers mind it in a block too, and then a title of one line is not in the middle. */
+    justify-items: stretch;
+    max-width: 34rem;
+    margin-top: 0.5rem;
+    text-align: center;
+  }
+
+  #question {
+    font-size: clamp(1.35rem, 6.2vw, 2.2rem);
+  }
+
+  #spoken {
+    gap: 0.7rem;
+    margin-top: 0.8rem;
+  }
+
+  #spoken button {
+    padding: 0.7rem 0.4rem 0.8rem;
+    border-radius: 1.5rem;
+    box-shadow: 0 4px 0 #b98a5a;
+  }
+
+  #spoken button::before,
+  #spoken button::after {
+    display: none;
+  }
+
+  #spoken strong {
+    font-size: clamp(1.5rem, 7vw, 2rem);
+  }
+
+  #spoken button > span {
+    font-size: 0.86rem;
+  }
+
+  #privacy {
+    grid-template-columns: 3.2rem 1fr;
+    gap: 0.3rem 0.9rem;
+    margin-top: 0.9rem;
+    text-align: left;
+  }
+
+  #privacy .camera {
+    grid-row: 1 / 3;
+  }
+
+  #privacy p {
+    font-size: 0.86rem;
+    line-height: 1.36;
+  }
+
+  #privacy strong {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  #progress {
+    width: 100%;
+    height: 0.9rem;
+    margin-top: 1rem;
+  }
+
+  #browser-question {
+    width: min(56vw, 13rem);
+    margin: 1.2rem auto 0;
+  }
+
+  #lesson {
+    margin-top: 1.2rem;
+  }
+
+  #lesson h3 {
+    font-size: 1.1rem;
+  }
+
+  #lesson li {
+    margin-top: 0.4rem;
+    font-size: clamp(1.1rem, 4.8vw, 1.4rem);
+  }
+
+  #ways-out {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.7rem;
+    margin-top: 1.3rem;
+  }
+
+  #ways-out button,
+  #agree {
+    padding: 0.6rem 1.4rem 0.7rem;
+    font-size: 1.1rem;
+  }
+
+  #agree {
+    margin-top: 1.2rem;
+  }
+
+  #back,
+  #start-langs {
+    top: 0.7rem;
+  }
+
+  #back {
+    left: 0.8rem;
+  }
+
+  #start-langs {
+    right: 0.8rem;
+  }
+}
+
+/* And where not even the three drawings fit in a row, each one goes next to its name. */
+@media (max-width: 43.99rem) {
+  #start[data-step='choosing'] #ways {
+    --words: 13rem;
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+    max-width: 30rem;
+  }
+
+  .as-last-time #start[data-step='choosing'] #ways {
+    --words: 18.5rem;
+  }
+
+  #start[data-step='choosing'] .way {
+    grid-template: auto auto / auto 1fr;
+    align-items: end;
+    justify-items: start;
+    column-gap: 1.2rem;
+    text-align: left;
+  }
+
+  #start[data-step='choosing'] .drawing {
+    grid-row: 1 / 3;
+    width: clamp(3.8rem, (var(--high) - var(--words)) / 3, 32vw);
+    height: clamp(3.8rem, (var(--high) - var(--words)) / 3, 32vw);
+  }
+
+  #start[data-step='choosing'] .way-name {
+    margin: 0;
+  }
+
+  #start[data-step='choosing'] .way-needs {
+    align-self: start;
+    margin-left: 0.3rem;
+  }
+}

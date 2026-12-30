@@ -28,18 +28,49 @@
     <button id="reset" type="button">Start over</button>
     <div id="langs" class="options" role="group" aria-label="Language / Idioma"></div>
 
+    <div id="candlestick-back" aria-hidden="true"></div>
+
     <section id="start" aria-labelledby="title">
-      <div class="card">
+      <div id="welcome">
         <h1 id="title">Molecule Lab</h1>
-        <p id="lead">Hold out your hand, say an atom and it appears there.</p>
-        <p class="choice"><span id="play-with">Play with</span> <span id="start-with" class="options" role="group" aria-labelledby="play-with"></span></p>
-        <p class="choice"><span id="speak-in">I will speak</span> <span id="start-langs" class="options" role="group" aria-labelledby="speak-in"></span></p>
-        <button id="start-camera" type="button">Turn on the camera and the microphone</button>
-        <button id="start-mouse" type="button">No camera, use the mouse</button>
-        <progress id="progress" max="1" value="0" hidden></progress>
-        <p id="status" role="status"></p>
-        <p id="privacy">The video never leaves your computer.</p>
+        <p id="lead">Say “oxygen” or press it in the table, and an atom appears. Join a few and bring them to the candle.</p>
       </div>
+      <div id="ways" role="group"></div>
+      <div id="as-last-time" hidden>
+        <button id="go-on" type="button"><span class="label"><strong></strong><small></small></span></button>
+        <div id="promise"><div class="camera"></div><p></p></div>
+      </div>
+
+      <div id="trouble"></div>
+      <div id="talk" hidden>
+        <h2 id="question" tabindex="-1"></h2>
+        <p id="note"></p>
+        <progress id="progress" max="1" value="0"></progress>
+        <div id="spoken" role="group" aria-labelledby="question"></div>
+        <button id="agree" type="button"></button>
+        <div id="privacy">
+          <div class="camera"></div>
+          <p id="privacy-video"><strong></strong><span></span></p>
+          <p id="privacy-voice"><strong></strong><span></span></p>
+        </div>
+        <div id="browser-question"></div>
+        <div id="lesson">
+          <h3></h3>
+          <ol>
+            <li></li>
+            <li></li>
+            <li></li>
+          </ol>
+        </div>
+        <div id="ways-out">
+          <button id="retry" type="button" aria-describedby="question note"></button>
+          <button id="start-mouse" type="button"></button>
+        </div>
+      </div>
+
+      <button id="back" type="button" hidden><span></span></button>
+      <div id="start-langs" class="options" role="group" aria-label="Language / Idioma"></div>
+      <p id="status" role="status"></p>
     </section>
 
     <script type="module" src="/src/atoms/page.ts"></script>

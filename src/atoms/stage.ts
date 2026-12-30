@@ -41,6 +41,16 @@ export function stageFor(windowWidth: number, windowHeight: number, cameraAspect
   };
 }
 
+/** In a window taller than this the candle would be bigger than what there is to choose. */
+const TALLEST_BEFORE_CAMERA = 1.4;
+
+/** Before the game there is no camera to fit: the window, or the lower part of a tall one. */
+export function stageBeforeCamera(windowWidth: number, windowHeight: number): Stage {
+  const height = Math.min(windowHeight, windowWidth * TALLEST_BEFORE_CAMERA);
+  const width = Math.min(windowWidth, (height * USUAL_CAMERA_ASPECT) / (1 - LARGEST_CROP));
+  return { width, height, halfWidth: ((ROOM_HEIGHT / 2) * width) / height, seenX: 1, seenY: 1 };
+}
+
 export interface Point {
   x: number;
   y: number;

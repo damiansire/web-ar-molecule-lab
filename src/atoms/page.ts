@@ -15,9 +15,10 @@ import { NameTag } from './names';
 import { Palms } from './palms';
 import { PeriodicTable } from './periodic-table';
 import { Sounds } from './sounds';
-import { pixelsToRoom, stageFor, USUAL_CAMERA_ASPECT, type Point, type Stage } from './stage';
+import { pixelsToRoom, stageBeforeCamera, stageFor, USUAL_CAMERA_ASPECT, type Point, type Stage } from './stage';
 import type { Lost } from './start/preparation';
-import { lastPlayedWith, Start } from './start/start';
+import { Start } from './start/start';
+import type { Way } from './start/steps';
 import { PAGE_LANGS, pageLang, speechLocale, TEXTS, type PageLang } from './texts';
 import { LabView } from './view/lab-view';
 import { Watch } from './watch';
@@ -56,7 +57,7 @@ const heardEl = find('#heard', HTMLElement);
 const langsEl = find('#langs', HTMLElement);
 
 let lang: PageLang = chosen('lang', PAGE_LANGS) ?? pageLang(navigator.languages);
-let stage: Stage = stageFor(innerWidth, innerHeight, USUAL_CAMERA_ASPECT);
+let stage: Stage = stageBeforeCamera(innerWidth, innerHeight);
 let sounds: Sounds | null = null;
 /** `null` until the person starts. */
 let hint: Hint | null = null;
@@ -92,7 +93,7 @@ const watch = new Watch({
       head.forget();
     },
   },
-}, lastPlayedWith());
+}, 'hand');
 const listener = new Listener({ onElement: callAtom, onHeard: showHeard, onChange: changeHearing });
 const camera = new Camera(video, () => goOnWithout('cameraLost'));
 const view = createView();
@@ -229,14 +230,15 @@ function openSound(): void {
   sounds ??= new Sounds(new AudioContext());
 }
 
-function play(withCamera: boolean): void {
+function play(way: Way): void {
   if (hint) return;
+  const withCamera = way !== 'mouse';
   hint = new Hint(withCamera);
   lost = null;
   document.body.classList.add('playing');
   document.body.classList.toggle('with-camera', withCamera);
   fitStage();
-  lab.isOverHead = withCamera && watch.playWith === 'head';
+  lab.isOverHead = way === 'head';
   lab.reset();
   if (withCamera) listen();
   else playWithMouse(hint);
@@ -303,9 +305,13 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
 // --- Every frame -------------------------------------------------------------
 
 function fitStage(): void {
-  stage = stageFor(innerWidth, innerHeight, camera.aspect ?? USUAL_CAMERA_ASPECT);
+  stage = hint
+    ? stageFor(innerWidth, innerHeight, camera.aspect ?? USUAL_CAMERA_ASPECT)
+    : stageBeforeCamera(innerWidth, innerHeight);
   stageEl.style.width = `${stage.width}px`;
   stageEl.style.height = `${stage.height}px`;
+  // For what stands next to the candle before the game: a hundredth of the room.
+  document.body.style.setProperty('--c', `${stage.height / 100}px`);
   stageEl.classList.toggle('framed', stage.width < innerWidth - 1);
   view?.resize(stage);
   measurePanel();

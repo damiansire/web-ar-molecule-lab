@@ -3,6 +3,7 @@
  * (no DOM): `main.ts` only paints it.
  */
 import { t, type Lang, type UIKey } from './i18n';
+import type { StartFailureKey } from './media-errors';
 
 /** How far the hand detector is. */
 export type DetectorProgress =
@@ -25,8 +26,8 @@ export interface StartState {
    * Two failures and not one: the camera and the detector get ready at the same time, and
    * what happens to one must not hide or clear what happened to the other.
    */
-  readonly cameraFailure: UIKey | null;
-  readonly detectorFailure: UIKey | null;
+  readonly cameraFailure: StartFailureKey | null;
+  readonly detectorFailure: StartFailureKey | null;
 }
 
 export const IDLE_START: StartState = {
@@ -48,13 +49,8 @@ export interface StartStatusView {
  * only the person can solve that one, and in progress because the browser may be waiting for
  * an answer. The bar keeps showing the download meanwhile.
  */
-export function describeStart(
-  state: StartState,
-  lang: Lang,
-  /** For a detector that is not the one of the hands. */
-  instead: Partial<Record<UIKey, string>> = {},
-): StartStatusView {
-  const say = (key: UIKey) => instead[key] ?? t(lang, key);
+export function describeStart(state: StartState, lang: Lang): StartStatusView {
+  const say = (key: UIKey) => t(lang, key);
   const failure = state.cameraFailure ?? state.detectorFailure;
   if (failure) return { text: say(failure), isError: true, fraction: null };
   const detector = state.detector

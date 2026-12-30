@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cameraToRoom, pixelsToRoom, ROOM_HEIGHT, roomToPixels, stageFor, USUAL_CAMERA_ASPECT } from './stage';
+import {
+  cameraToRoom, pixelsToRoom, ROOM_HEIGHT, roomToPixels, stageBeforeCamera, stageFor, USUAL_CAMERA_ASPECT,
+} from './stage';
 
 const WINDOWS = [[3396, 1355], [1663, 875], [1920, 1080], [1280, 720], [1024, 768], [900, 900]] as const;
 
@@ -9,6 +11,21 @@ describe('stageFor', () => {
     expect(stage.width).toBeLessThanOrEqual(width + 1e-6);
     expect(stage.height).toBeLessThanOrEqual(height + 1e-6);
     expect(Math.min(stage.seenX, stage.seenY)).toBeGreaterThanOrEqual(0.85 - 1e-6);
+  });
+});
+
+describe('stageBeforeCamera', () => {
+  it.each(WINDOWS)('at %i × %i the candle is as high as in the game, or as the window lets it be', (width, height) => {
+    const stage = stageBeforeCamera(width, height);
+    expect(stage.height).toBe(height);
+    expect(stage.width).toBeLessThanOrEqual(width);
+    expect(stage.halfWidth / (ROOM_HEIGHT / 2)).toBeCloseTo(stage.width / stage.height);
+  });
+
+  it('in a phone it leaves the upper part for what there is to choose', () => {
+    const { width, height } = stageBeforeCamera(390, 844);
+    expect(width).toBe(390);
+    expect(height).toBeLessThan(844 * 0.7);
   });
 });
 

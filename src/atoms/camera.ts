@@ -63,6 +63,37 @@ export class Camera {
   }
 }
 
+/**
+ * Tells whether the browser has nothing to ask, now and every time that it changes: a yes from before
+ * opens the camera and a no fails, both at once. Not all browsers say it, and then there may be a question.
+ */
+export async function followPermission(withMicrophone: boolean, onChange: (isSettled: boolean) => void): Promise<void> {
+  const { permissions, mediaDevices } = navigator;
+  try {
+    const camera = await permissions.query({ name: 'camera' });
+    const microphone = withMicrophone ? await permissions.query({ name: 'microphone' }) : null;
+    const tell = async () => {
+      const { hasCamera, hasMicrophone } = await whatThereIs();
+      // Both are asked for together, and when one of them cannot be the camera is opened alone.
+      const isAsked = camera.state === 'prompt' || (microphone?.state === 'prompt' && hasMicrophone);
+      onChange(camera.state === 'denied' || !hasCamera || !isAsked);
+    };
+    for (const answer of [camera, microphone]) answer?.addEventListener('change', () => void tell());
+    mediaDevices.addEventListener('devicechange', () => void tell());
+    await tell();
+  } catch (err) {
+    console.info('This browser does not say if it is going to ask for the camera:', err);
+  }
+}
+
+/** With neither of them it is a browser that hides what there is, and then they may be there. */
+async function whatThereIs(): Promise<{ hasCamera: boolean; hasMicrophone: boolean }> {
+  const kinds = (await navigator.mediaDevices.enumerateDevices()).map(({ kind }) => kind);
+  const hasCamera = kinds.includes('videoinput');
+  const hasMicrophone = kinds.includes('audioinput');
+  return hasCamera || hasMicrophone ? { hasCamera, hasMicrophone } : { hasCamera: true, hasMicrophone: true };
+}
+
 async function ask(withMicrophone: boolean, wasClosed: () => boolean): Promise<MediaStream> {
   if (!withMicrophone) return navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: false });
   try {

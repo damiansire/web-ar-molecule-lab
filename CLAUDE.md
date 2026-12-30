@@ -90,6 +90,11 @@ contra ella es una verificación, no el evento principal.
   (`chemistry.ts`). La lógica (`lab.ts` hacia abajo) no conoce el DOM ni el
   dibujo, y ahí van los tests. También se puede jugar con la cabeza: `face-tracker.ts`, `head.ts` y
   `public/face-worker.js` son solo de esta página y se pueden sacar sin tocar el juego.
+- `src/atoms/start/`: lo que pasa antes de jugar. Los pasos son una máquina de estados sin DOM
+  (`steps.ts`); `preparation.ts` prende y apaga la cámara y el detector; `screen.ts` pinta el paso;
+  `acts.ts` mueve los dibujos de `drawings/`, que son SVG por código. Todo se mide en centésimos del
+  alto, como la vela, y la letra tiene además un mínimo en rem, para que crezca con el zoom. Lo de
+  elegir y esperar va ahí, no en `page.ts`.
 
 ## Estado conocido
 

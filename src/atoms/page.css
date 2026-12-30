@@ -15,6 +15,8 @@
 body {
   margin: 0;
   height: 100vh;
+  /* In a phone the bars of the browser come and go, and the candle stands on what is left. */
+  height: 100dvh;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -25,6 +27,11 @@ body {
 #stage {
   position: relative;
   overflow: hidden;
+}
+
+/* Until there is a camera the room stands on the floor of the window, and so does its candle. */
+body:not(.playing) #stage {
+  align-self: end;
 }
 
 #stage > * {
@@ -154,11 +161,6 @@ button:focus-visible {
   color: var(--ink);
 }
 
-.options button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
 #langs {
   top: 1rem;
   right: 1rem;
@@ -182,6 +184,14 @@ button:focus-visible {
 
 .playing #reset {
   visibility: visible;
+}
+
+/* Here the table goes from side to side, so the language goes down, as high as the button to start over. */
+@media (max-aspect-ratio: 1/1), (max-width: 30rem) {
+  #langs {
+    top: auto;
+    bottom: 1.1rem;
+  }
 }
 
 #reset:hover,
@@ -315,120 +325,4 @@ button:focus-visible {
 
 #hearing.heard {
   color: var(--ink);
-}
-
-#start {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  padding: 1rem;
-  overflow-y: auto;
-  background: rgba(6, 9, 18, 0.35);
-  transition: opacity 0.4s ease;
-}
-
-.playing #start {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.card {
-  width: min(27rem, 100%);
-  /* Not `align-items: center`: a card taller than the window would lose its top. */
-  margin: auto;
-  padding: 2.2rem;
-  border: 1px solid var(--edge);
-  border-radius: 1.5rem;
-  background: rgba(12, 18, 32, 0.82);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
-  text-align: center;
-}
-
-h1 {
-  margin: 0 0 0.4rem;
-  font-size: 1.9rem;
-  letter-spacing: -0.02em;
-}
-
-#lead {
-  margin: 0 0 1.3rem;
-  color: var(--soft);
-  font-size: 1.1rem;
-}
-
-.choice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  margin: 0 0 0.7rem;
-}
-
-.choice + button {
-  margin-top: 1.3rem;
-}
-
-.choice button {
-  font-size: 1rem;
-}
-
-.choice button[aria-pressed='true'] {
-  background: var(--flame);
-  color: #221405;
-}
-
-.card > button {
-  display: block;
-  width: 100%;
-  padding: 0.85rem;
-  border-radius: 0.9rem;
-  font-weight: 650;
-}
-
-#start-camera {
-  border: 0;
-  background: var(--flame);
-  color: #221405;
-  font-size: 1.1rem;
-}
-
-#start-mouse {
-  margin-top: 0.6rem;
-  border: 1px solid var(--edge);
-  background: none;
-}
-
-.card > button:hover:enabled {
-  filter: brightness(1.12);
-}
-
-.card > button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-#progress {
-  width: 100%;
-  height: 0.4rem;
-  margin-top: 1.1rem;
-  accent-color: var(--flame);
-}
-
-#status {
-  min-height: 1.4em;
-  margin: 1rem 0 0;
-  color: var(--soft);
-  font-size: 0.95rem;
-}
-
-#status.error {
-  color: #fca5a5;
-}
-
-#privacy {
-  margin: 0.7rem 0 0;
-  color: var(--soft);
-  font-size: 0.85rem;
 }
