@@ -6,6 +6,8 @@
  *   main → worker: { type:'init', files } | { type:'frame', bitmap, timestamp, strip }
  *   worker → main: { type:'ready' } | { type:'error', message } | { type:'result', faces, look }
  */
+importScripts('no-network.js');
+
 let detector = null;
 // MediaPipe wants every timestamp to be later than the one before.
 let lastTimestamp = 0;

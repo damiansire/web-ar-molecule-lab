@@ -49,6 +49,8 @@ const wasmSrc = join(SRC, 'wasm');
 const wasmDest = join(DEST, 'wasm');
 mkdirSync(wasmDest, { recursive: true });
 for (const name of readdirSync(wasmSrc)) {
+  // The package also has the runtime of other tasks since 1.5: 37 MB that the page never asks for.
+  if (!name.startsWith('vision_wasm_')) continue;
   copyFileSync(join(wasmSrc, name), join(wasmDest, name));
   copied++;
 }
