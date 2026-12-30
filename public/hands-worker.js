@@ -16,6 +16,8 @@
  *   main → worker: { type:'init', files, trackingConfidence? } | { type:'frame', bitmap, timestamp }
  *   worker → main: { type:'ready' } | { type:'error', message } | { type:'result', hands }
  */
+importScripts('no-network.js');
+
 let landmarker = null;
 // detectForVideo exige timestamps estrictamente crecientes por instancia.
 let lastTs = 0;
