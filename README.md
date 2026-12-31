@@ -94,9 +94,10 @@ or a recipe in `src/chemistry.ts`.
 
 ## Privacy
 
-Everything runs **on your device**. The camera stream and the hand-tracking model execute
-locally in your browser — the video never leaves your machine. Nothing is downloaded or
-contacted until you click *Activate camera*.
+The camera stream and the hand-tracking model run **on your device** — the video never leaves
+your machine. Nothing is downloaded or contacted until you click *Activate camera*. If you play
+by voice, speech recognition uses the browser's API, which may send the audio to its service
+(for example, Google in Chrome).
 
 Before the first camera/microphone request, a **consent notice** explains what's about to
 be accessed and why (`src/privacy-consent.ts`); once accepted it's remembered in
